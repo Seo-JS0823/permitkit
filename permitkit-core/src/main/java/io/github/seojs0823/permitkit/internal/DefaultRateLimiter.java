@@ -35,6 +35,7 @@ public final class DefaultRateLimiter implements RateLimiter {
 	private final DecisionExecutor executor;
 	private final InstantSource clock;
 	private final Sleeper sleeper;
+	private final ResultPublisher publisher;
 	
 	private final OnStoreFailure onStoreFailure;
 	
@@ -50,15 +51,32 @@ public final class DefaultRateLimiter implements RateLimiter {
 	}
 	
 	private DefaultRateLimiter(Algorithm<?> algorithm, InstantSource clock, Sleeper sleeper) {
-		this(new MemoryExecutor<>(algorithm, clock)::execute, OnStoreFailure.DENY, clock, sleeper);
+		this(
+				new MemoryExecutor<>(algorithm, clock)::execute,
+				OnStoreFailure.DENY, clock, sleeper,
+				new ResultPublisher("", List.of())
+		);
+	}
+	
+	private DefaultRateLimiter(DecisionExecutor executor, OnStoreFailure onStoreFailure, InstantSource clock, Sleeper sleeper) {
+		this(executor, onStoreFailure, clock, sleeper, new ResultPublisher("", List.of()));
 	}
 	
 	private DefaultRateLimiter(DecisionExecutor executor, OnStoreFailure onStoreFailure,
-			InstantSource clock, Sleeper sleeper) {
+			InstantSource clock, Sleeper sleeper, ResultPublisher publisher) {
 		this.executor = Objects.requireNonNull(executor, "executor");
 		this.onStoreFailure = Objects.requireNonNull(onStoreFailure, "onStoreFailure");
 		this.clock = Objects.requireNonNull(clock, "clock");
 		this.sleeper = Objects.requireNonNull(sleeper, "sleeper");
+		this.publisher = Objects.requireNonNull(publisher, "publisher");
+	}
+	
+	/**
+	 * 판정 결과를 전달하는 새 인스턴스를 만든다.
+	 * 사용량은 이 인스턴스와 함께 쓴다.
+	 */
+	public DefaultRateLimiter publishingTo(ResultPublisher publisher) {
+		return new DefaultRateLimiter(executor, onStoreFailure, clock, sleeper, publisher);
 	}
 	
 	/**
@@ -97,13 +115,13 @@ public final class DefaultRateLimiter implements RateLimiter {
 	
 	@Override
 	public RateLimitResult tryAcquire() {
-		return acquire(SHARED_KEY);
+		return publish(acquire(SHARED_KEY), Duration.ZERO);
 	}
 
 	@Override
 	public RateLimitResult tryAcquire(String key) {
 		checkKey(key);
-		return acquire(key);
+		return publish(acquire(key), Duration.ZERO);
 	}
 
 	@Override
@@ -115,24 +133,26 @@ public final class DefaultRateLimiter implements RateLimiter {
 		}
 		
 		Instant startedAt = clock.instant();
+		Duration waited = Duration.ZERO;
 		while(true) {
 			RateLimitResult result = acquire(key);
 			if (result.isAllowed()) {
-				return result;
+				return publish(result, waited);
 			}
 			
 			if (result.outcome() == Outcome.STORE_FAILURE) {
-				return result;
+				return publish(result, waited);
 			}
 			
 			// 다른 요청에 밀려 여러 번 기다려도 전체 대기가 maxWait를 넘지 않게 한다.
 			Duration remaining = maxWait.minus(Duration.between(startedAt, clock.instant()));
 			
 			if (result.retryAfter().compareTo(remaining) > 0) {
-				return result;
+				return publish(result, waited);
 			}
 			
 			sleeper.sleep(result.retryAfter());
+			waited = waited.plus(result.retryAfter());
 		}
 	}
 	
@@ -141,6 +161,11 @@ public final class DefaultRateLimiter implements RateLimiter {
 		if (key.isEmpty()) {
 			throw new IllegalArgumentException("key must not be empty");
 		}
+	}
+	
+	private RateLimitResult publish(RateLimitResult result, Duration waited) {
+		publisher.publish(result, waited);
+		return result;
 	}
 	
 	private RateLimitResult acquire(String key) {

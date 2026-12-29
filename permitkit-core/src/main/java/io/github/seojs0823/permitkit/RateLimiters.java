@@ -2,11 +2,14 @@ package io.github.seojs0823.permitkit;
 
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 import io.github.seojs0823.permitkit.internal.DefaultRateLimiter;
+import io.github.seojs0823.permitkit.internal.ResultPublisher;
 import io.github.seojs0823.permitkit.internal.StoreCallLimiter;
 
 /**
@@ -84,6 +87,7 @@ public final class RateLimiters {
 		
 		private final Map<String, RateLimitPolicy> policies = new HashMap<>();
 		private final Map<String, OnStoreFailure> overrides = new HashMap<>();
+		private final List<RateLimitListener> listeners = new ArrayList<>();
 		
 		private InstantSource clock = InstantSource.system();
 		private RateLimitStore store;
@@ -198,6 +202,20 @@ public final class RateLimiters {
 		}
 		
 		/**
+		 * 판정 결과를 전달받을 리스너를 추가한다.
+		 * 
+		 * <p>모든 정책의 결과를 전달하며, 여러 개를 추가하면 추가한 순서대로 호출한다.
+		 * 
+		 * @param listener 결과를 전달받을 리스너
+		 * @return 이 빌더
+		 * @throws NullPointerException {@code listener}가 {@code null}인 경우
+		 */
+		public Builder listener(RateLimitListener listener) {
+			listeners.add(Objects.requireNonNull(listener, "listener"));
+			return this;
+		}
+		
+		/**
 		 * 등록된 정책마다 {@code RateLimiter}를 생성하여 {@code RateLimiters}를 구성한다.
 		 *
 		 * <p>호출할 때마다 사용량을 공유하지 않는 새로운 인스턴스를 반환한다. 이후 빌더를
@@ -210,12 +228,13 @@ public final class RateLimiters {
 			
 			Map<String, RateLimiter> limiters = new HashMap<>();
 			for (RateLimitPolicy policy : policies.values()) {
-				limiters.put(policy.name(), createLimiter(policy, callLimiter));
+				ResultPublisher publisher = new ResultPublisher(policy.name(), listeners);
+				limiters.put(policy.name(), createLimiter(policy, callLimiter).publishingTo(publisher));
 			}
 			return new RateLimiters(limiters);
 		}
 		
-		private RateLimiter createLimiter(RateLimitPolicy policy, StoreCallLimiter callLimiter) {
+		private DefaultRateLimiter createLimiter(RateLimitPolicy policy, StoreCallLimiter callLimiter) {
 			if (store != null) {
 				OnStoreFailure resolved = overrides.getOrDefault(policy.name(), onStoreFailure);
 				return DefaultRateLimiter.withStore(policy, store, resolved, callLimiter, clock);
