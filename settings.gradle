@@ -1,0 +1,5 @@
+rootProject.name = 'permitkit'
+
+include 'permitkit-core'
+include 'permitkit-redis'
+include 'permitkit-store-test'
