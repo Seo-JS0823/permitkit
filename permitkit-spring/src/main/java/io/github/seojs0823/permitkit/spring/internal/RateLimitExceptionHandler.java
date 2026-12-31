@@ -37,7 +37,7 @@ public final class RateLimitExceptionHandler {
 	/** 초 단위로 올림한다. 버리면 아직 허용되지 않는 때에 다시 오게 된다. */
 	static long toSecondsRoundedUp(Duration duration) {
 		long seconds = duration.toSeconds();
-		if (duration.getNano() > 1) {
+		if (duration.getNano() > 0) {
 			seconds++;
 		}
 		return seconds;
