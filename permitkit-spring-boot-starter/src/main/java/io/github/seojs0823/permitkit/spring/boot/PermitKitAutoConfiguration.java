@@ -8,11 +8,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
+import org.springframework.core.annotation.Order;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
 import io.github.seojs0823.permitkit.RateLimitListener;
 import io.github.seojs0823.permitkit.RateLimitStore;
@@ -22,6 +25,7 @@ import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitAdvisor;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitExceptionHandler;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitRegistry;
+import io.lettuce.core.AbstractRedisClient;
 import io.lettuce.core.RedisClient;
 
 /**
@@ -29,7 +33,8 @@ import io.lettuce.core.RedisClient;
  * 
  * <p>{@code permitkit.enabled=false}이면 아무것도 등록하지 않는다.
  */
-@AutoConfiguration
+@AutoConfiguration(
+		afterName = "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration")
 @ConditionalOnBooleanProperty(name = "permitkit.enabled", matchIfMissing = true)
 public final class PermitKitAutoConfiguration {
 
@@ -51,8 +56,37 @@ public final class PermitKitAutoConfiguration {
 		return new RateLimitAdvisor(() -> registry.getObject().get());
 	}
 	
+	/** Spring Boot가 만들어 둔 Redis 연결이 있으면 그 설정을 그대로 사용 */
+	@Configuration(proxyBeanMethods = false)
+	@Order(1)
+	@ConditionalOnClass({
+		RedisRateLimitStore.class,
+		LettuceConnectionFactory.class
+	})
+	@ConditionalOnMissingBean({
+		RateLimitStore.class,
+		RedisClient.class
+	})
+	@ConditionalOnSingleCandidate(LettuceConnectionFactory.class)
+	@ConditionalOnProperty(name = "permitkit.store", havingValue = "redis", matchIfMissing = true)
+	static class SpringDataRedisConfiguration {
+		
+		@Bean
+		RedisRateLimitStore springDataRedisRateLimitStore(LettuceConnectionFactory factory) {
+			AbstractRedisClient nativeClient = factory.getRequiredNativeClient();
+			
+			if (!(nativeClient instanceof RedisClient)) {
+				throw new RateLimitConfigurationException(
+						"permitkit-redis does not support Redis Cluster", null);
+			}
+			
+			return new RedisRateLimitStore((RedisClient) nativeClient);
+		}
+	}
+	
 	/** Redis 모듈이 있고 사용자가 저장소를 등록하지 않았으면 Redis를 저장소로 사용 */
 	@Configuration(proxyBeanMethods = false)
+	@Order(2)
 	@ConditionalOnClass(RedisRateLimitStore.class)
 	@ConditionalOnMissingBean(RateLimitStore.class)
 	@ConditionalOnProperty(name = "permitkit.store", havingValue = "redis", matchIfMissing = true)
@@ -63,7 +97,8 @@ public final class PermitKitAutoConfiguration {
 			RedisClient client = clients.getIfAvailable();
 			
 			if (client == null) {
-				throw new RateLimitConfigurationException("permitkit-redis requires a RedisClient bean", null);
+				throw new RateLimitConfigurationException(
+						"permitkit-redis requires spring-boot-starter-data-redis or a RedisClient bean", null);
 			}
 			
 			return new RedisRateLimitStore(client);

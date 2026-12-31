@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
 import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.RateLimitType;
@@ -104,8 +105,9 @@ class PermitKitRedisTest {
     @Test
     @DisplayName("RedisClient 빈이 없으면 메모리로 넘어가지 않고 시작을 멈춘다")
     void requiresRedisClient() {
-        app.run(context -> assertThat(context).getFailure()
-                .hasRootCauseInstanceOf(RateLimitConfigurationException.class));
+    		app.withClassLoader(new FilteredClassLoader(LettuceConnectionFactory.class))
+    						.run(context -> assertThat(context).getFailure()
+    								.hasRootCauseInstanceOf(RateLimitConfigurationException.class));
     }
 
     @Test
