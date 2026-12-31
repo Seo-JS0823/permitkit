@@ -1,5 +1,7 @@
 package io.github.seojs0823.permitkit.spring.internal;
 
+import java.util.function.Supplier;
+
 import org.aopalliance.aop.Advice;
 import org.springframework.aop.Pointcut;
 import org.springframework.aop.support.AbstractPointcutAdvisor;
@@ -19,7 +21,7 @@ public final class RateLimitAdvisor extends AbstractPointcutAdvisor {
 	private final Pointcut pointcut;
 	private final Advice advice;
 	
-	public RateLimitAdvisor(RateLimiters limiters) {
+	public RateLimitAdvisor(Supplier<RateLimiters> limiters) {
 		this.pointcut = AnnotationMatchingPointcut.forMethodAnnotation(RateLimit.class);
 		this.advice = new RateLimitInterceptor(limiters);
 		setOrder(Ordered.LOWEST_PRECEDENCE - 100);

@@ -2,6 +2,7 @@ package io.github.seojs0823.permitkit.spring.internal;
 
 import java.lang.reflect.Method;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
@@ -9,22 +10,22 @@ import org.springframework.aop.support.AopUtils;
 
 import io.github.seojs0823.permitkit.RateLimitResult;
 import io.github.seojs0823.permitkit.RateLimitResult.Outcome;
+import io.github.seojs0823.permitkit.RateLimiter;
+import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.spring.RateLimit;
 import io.github.seojs0823.permitkit.spring.RateLimitExceededException;
 import io.github.seojs0823.permitkit.spring.RateLimitStoreException;
-import io.github.seojs0823.permitkit.RateLimiter;
-import io.github.seojs0823.permitkit.RateLimiters;
 
 /**
  * {@link RateLimit}이 붙은 메서드를 실행하기 전에 한도를 판정한다.
  */
 public final class RateLimitInterceptor implements MethodInterceptor {
 
-	private final RateLimiters limiters;
+	private final Supplier<RateLimiters> limiters;
 	
 	private final RateLimitKeyResolver keyResolver = new RateLimitKeyResolver();
 	
-	public RateLimitInterceptor(RateLimiters limiters) {
+	public RateLimitInterceptor(Supplier<RateLimiters> limiters) {
 		this.limiters = Objects.requireNonNull(limiters, "limiters");
 	}
 
@@ -38,7 +39,7 @@ public final class RateLimitInterceptor implements MethodInterceptor {
 		}
 		
 		String policyName = rateLimit.name();
-		RateLimiter limiter = limiters.get(policyName);
+		RateLimiter limiter = limiters.get().get(policyName);
 		
 		RateLimitResult result;
 		if (rateLimit.key().isEmpty()) {

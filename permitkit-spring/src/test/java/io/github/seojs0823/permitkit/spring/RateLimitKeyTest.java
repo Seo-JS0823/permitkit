@@ -91,7 +91,7 @@ class RateLimitKeyTest {
 
     private static PostService proxy(RateLimiters limiters) {
         ProxyFactory factory = new ProxyFactory(new PostService());
-        factory.addAdvice(new RateLimitInterceptor(limiters));
+        factory.addAdvice(new RateLimitInterceptor(() -> limiters));
         return (PostService) factory.getProxy();
     }
 }

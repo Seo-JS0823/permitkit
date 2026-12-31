@@ -87,7 +87,7 @@ class RateLimitAdvisorTest {
 
         @Bean
         RateLimitAdvisor rateLimitAdvisor(RateLimiters rateLimiters) {
-            return new RateLimitAdvisor(rateLimiters);
+            return new RateLimitAdvisor(() -> rateLimiters);
         }
 
         @Bean

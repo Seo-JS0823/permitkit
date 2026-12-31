@@ -91,7 +91,7 @@ class RateLimitInterceptorTest {
     /** 진짜 객체 앞에 대리인을 세운다. */
     private PostService proxy(RateLimiters limiters) {
         ProxyFactory factory = new ProxyFactory(target);
-        factory.addAdvice(new RateLimitInterceptor(limiters));
+        factory.addAdvice(new RateLimitInterceptor(() -> limiters));
         return (PostService) factory.getProxy();
     }
 
