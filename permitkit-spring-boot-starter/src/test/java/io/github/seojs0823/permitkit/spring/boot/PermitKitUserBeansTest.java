@@ -114,7 +114,8 @@ class PermitKitUserBeansTest {
     }
 
     private final ApplicationContextRunner app =
-            new ApplicationContextRunner().withUserConfiguration(UserApp.class);
+            new ApplicationContextRunner().withUserConfiguration(UserApp.class)
+            		.withPropertyValues("permitkit.store=memory");
 
     @Test
     @DisplayName("사용자가 등록한 저장소를 사용한다")

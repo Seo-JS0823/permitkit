@@ -41,9 +41,11 @@ class PermitKitAutoConfigurationTest {
     }
 
     private final ApplicationContextRunner app =
-            new ApplicationContextRunner().withUserConfiguration(UserApp.class);
+            new ApplicationContextRunner().withUserConfiguration(UserApp.class)
+            		.withPropertyValues("permitkit.store=memory");
     private final WebApplicationContextRunner webApp =
-            new WebApplicationContextRunner().withUserConfiguration(UserApp.class);
+            new WebApplicationContextRunner().withUserConfiguration(UserApp.class)
+            		.withPropertyValues("permitkit.store=memory");
 
     @Test
     @DisplayName("의존성만 추가해도 한도를 적용한다")
