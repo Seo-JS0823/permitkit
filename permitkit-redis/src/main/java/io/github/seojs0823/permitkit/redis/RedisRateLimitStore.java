@@ -9,7 +9,7 @@ import java.util.Objects;
 import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.internal.DecidingStore;
-import io.github.seojs0823.permitkit.internal.Judgment;
+import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;

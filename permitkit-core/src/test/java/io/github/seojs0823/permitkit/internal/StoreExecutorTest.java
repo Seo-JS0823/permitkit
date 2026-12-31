@@ -19,6 +19,10 @@ import org.junit.jupiter.api.Test;
 
 import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.RateLimitStore;
+import io.github.seojs0823.permitkit.internal.algorithm.AlgorithmFactory;
+import io.github.seojs0823.permitkit.internal.algorithm.CompositeState;
+import io.github.seojs0823.permitkit.internal.algorithm.Decision;
+import io.github.seojs0823.permitkit.internal.codec.StateCodecFactory;
 
 /**
  * {@link StoreExecutor}에 대한 테스트. 저장소 하나를 함께 쓰는 실행기 여러 개로 여러 서버를
@@ -35,8 +39,8 @@ class StoreExecutorTest {
     @Test
     @DisplayName("서버가 여러 대여도 한도 하나를 함께 쓴다")
     void sharesLimitBetweenServers() {
-        StoreExecutor<FixedWindowState> serverA = server(2, time);
-        StoreExecutor<FixedWindowState> serverB = server(2, time);
+        StoreExecutor<CompositeState> serverA = server(2, time);
+        StoreExecutor<CompositeState> serverB = server(2, time);
 
         assertTrue(serverA.execute("userA").allowed());
         assertTrue(serverB.execute("userA").allowed());
@@ -53,7 +57,7 @@ class StoreExecutorTest {
         InstantSource wrongClock = InstantSource.offset(time, Duration.ofHours(1));
         assertTrue(server(1, time).execute("userA").allowed());
 
-        Decision<FixedWindowState> decision = server(1, wrongClock).execute("userA");
+        Decision<CompositeState> decision = server(1, wrongClock).execute("userA");
 
         assertFalse(decision.allowed());
         assertEquals(ONE_MINUTE, decision.retryAfter());
@@ -62,7 +66,7 @@ class StoreExecutorTest {
     @Test
     @DisplayName("거부하면 저장하지 않는다")
     void doesNotSaveWhenRejected() {
-        StoreExecutor<FixedWindowState> server = server(1, time);
+        StoreExecutor<CompositeState> server = server(1, time);
         server.execute("userA");
         store.saveCount = 0;
 
@@ -73,8 +77,8 @@ class StoreExecutorTest {
     @Test
     @DisplayName("그사이 다른 서버가 상태를 바꾸면 처음부터 다시 판정한다")
     void decidesAgainWhenStateChanged() {
-        StoreExecutor<FixedWindowState> serverA = server(1, time);
-        StoreExecutor<FixedWindowState> serverB = server(1, time);
+        StoreExecutor<CompositeState> serverA = server(1, time);
+        StoreExecutor<CompositeState> serverB = server(1, time);
         // A가 허용으로 판정하고 저장하기 직전에 B가 마지막 한 번을 먼저 쓴다.
         store.beforeNextSave = () -> assertTrue(serverB.execute("userA").allowed());
 
@@ -117,9 +121,11 @@ class StoreExecutorTest {
     void neverExceedsUnderConcurrency() throws Exception {
         int permits = 100;
         // 저장은 많아야 100번 성공하므로, 한 요청이 밀려나는 것도 많아야 100번이다.
-        StoreExecutor<FixedWindowState> server = new StoreExecutor<>(
-                new FixedWindow(Limit.fixedWindow(permits, ONE_MINUTE)),
-                new FixedWindowCodec(), new MapRateLimitStore(time), time, permits + 1);
+        List<Limit> limits = List.of(Limit.fixedWindow(permits, ONE_MINUTE));
+        StoreExecutor<CompositeState> server = new StoreExecutor<>(
+        		AlgorithmFactory.createAll(limits),
+        		StateCodecFactory.createAll(limits),
+        		new MapRateLimitStore(time), time, permits + 1);
         List<Future<Integer>> results = new ArrayList<>();
 
         try (ExecutorService pool = Executors.newFixedThreadPool(16)) {
@@ -143,9 +149,14 @@ class StoreExecutorTest {
         assertEquals(permits, total);
     }
 
-    private StoreExecutor<FixedWindowState> server(long permits, InstantSource clock) {
-        return new StoreExecutor<>(new FixedWindow(Limit.fixedWindow(permits, ONE_MINUTE)),
-                new FixedWindowCodec(), store, clock, MAX_ATTEMPTS);
+    private StoreExecutor<CompositeState> server(long permits, InstantSource clock) {
+    		List<Limit> limits = List.of(Limit.fixedWindow(permits, ONE_MINUTE));
+    		return new StoreExecutor<>(
+    				AlgorithmFactory.createAll(limits),
+    				StateCodecFactory.createAll(limits),
+    				store,
+    				clock,
+    				MAX_ATTEMPTS);
     }
 
     /**

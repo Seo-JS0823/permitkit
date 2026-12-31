@@ -6,6 +6,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+import io.github.seojs0823.permitkit.RateLimitType;
+
 /**
  * 메서드를 실행하기 전에 적용할 정책을 지정한다.
  * 
@@ -19,4 +21,26 @@ public @interface RateLimit {
 
 	/** 적용할 정책의 이름 */
 	String name();
+	
+	/**
+	 * 한도를 따로 적용할 대상을 구한다.
+	 * 
+	 * <p>지정하지 않으면 모든 호출이 한도 하나를 함께 쓴다.
+	 */
+	String key() default "";
+	
+	/**
+	 * {@link #period()} 동안 허용할 요청 수. 정확한 의미는 {@link #type()}에 따라 다르다.
+	 * @return
+	 */
+	long permits() default 0;
+	
+	/**
+	 * 허용량을 적용할 기간.
+	 * {@code "500ms"}, {@code "1s"}, {@code "1m"}, {@code "1h"}, {@code "1d"}처럼 쓴다.
+	 */
+	String period() default "";
+	
+	/** 한도를 적용할 알고리즘. */
+	RateLimitType type() default RateLimitType.TOKEN_BUCKET;
 }

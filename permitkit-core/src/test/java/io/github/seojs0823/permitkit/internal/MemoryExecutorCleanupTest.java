@@ -10,6 +10,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.github.seojs0823.permitkit.Limit;
+import io.github.seojs0823.permitkit.internal.algorithm.Algorithm;
+import io.github.seojs0823.permitkit.internal.algorithm.Decision;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindow;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindowState;
 
 /**
  * {@link MemoryExecutor}의 만료 상태 정리를 검증한다.

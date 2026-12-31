@@ -1,5 +1,7 @@
 package io.github.seojs0823.permitkit.internal;
 
+import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
+
 /**
  * 키 하나에 대한 판정을 실행한다.
  * 

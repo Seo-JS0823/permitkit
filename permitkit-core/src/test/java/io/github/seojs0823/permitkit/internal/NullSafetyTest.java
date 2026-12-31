@@ -12,6 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
 import io.github.seojs0823.permitkit.Limit;
+import io.github.seojs0823.permitkit.internal.algorithm.AlgorithmFactory;
+import io.github.seojs0823.permitkit.internal.algorithm.Decision;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindow;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindowState;
+import io.github.seojs0823.permitkit.internal.algorithm.TokenBucket;
+import io.github.seojs0823.permitkit.internal.algorithm.TokenBucketState;
 
 /**
  * {@code null}을 받는 즉시 거부하고, 예외 메시지로 잘못된 값의 이름을 알려 주는지 검증한다.

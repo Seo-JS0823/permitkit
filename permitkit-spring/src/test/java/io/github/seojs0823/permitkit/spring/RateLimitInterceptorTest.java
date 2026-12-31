@@ -14,6 +14,7 @@ import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
 import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.RateLimiters;
+import io.github.seojs0823.permitkit.spring.internal.RateLimitInterceptor;
 
 /**
  * {@link RateLimitInterceptor}에 대한 테스트.

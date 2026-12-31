@@ -11,7 +11,7 @@ public final class RateLimitExceededException extends RateLimitException {
 	
 	private final Duration retryAfter;
 	
-	protected RateLimitExceededException(String policyName, Duration retryAfter) {
+	public RateLimitExceededException(String policyName, Duration retryAfter) {
 		super("rate limit exceeded for policy: " + policyName, policyName, null);
 		this.retryAfter = retryAfter;
 	}

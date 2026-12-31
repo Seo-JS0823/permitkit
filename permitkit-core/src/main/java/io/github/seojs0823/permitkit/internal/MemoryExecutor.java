@@ -9,6 +9,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.github.seojs0823.permitkit.internal.algorithm.Algorithm;
+import io.github.seojs0823.permitkit.internal.algorithm.Decision;
+
 /**
  * 키별 상태를 힙 메모리에 보관하며 {@link Algorithm}의 판정을 실행한다.
  *

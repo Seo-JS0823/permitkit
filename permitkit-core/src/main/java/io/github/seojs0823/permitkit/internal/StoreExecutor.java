@@ -6,6 +6,9 @@ import java.time.InstantSource;
 import java.util.Objects;
 
 import io.github.seojs0823.permitkit.RateLimitStore;
+import io.github.seojs0823.permitkit.internal.algorithm.Algorithm;
+import io.github.seojs0823.permitkit.internal.algorithm.Decision;
+import io.github.seojs0823.permitkit.internal.codec.StateCodec;
 
 /**
  * 상태를 {@link RateLimitStore}에 두고 판정을 실행한다.

@@ -16,6 +16,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.github.seojs0823.permitkit.Limit;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindow;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindowState;
+import io.github.seojs0823.permitkit.internal.algorithm.TokenBucket;
+import io.github.seojs0823.permitkit.internal.algorithm.TokenBucketState;
 
 /**
  * {@link MemoryExecutor}의 키별 격리와 동시 요청에서의 정확성을 검증한다.

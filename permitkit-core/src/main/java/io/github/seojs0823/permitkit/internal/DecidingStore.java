@@ -4,6 +4,7 @@ import java.util.List;
 
 import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.RateLimitStore;
+import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
 
 /**
  * 읽기, 판정, 저장을 스스로 한 번에 실행하는 저장소.

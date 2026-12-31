@@ -20,6 +20,10 @@ import org.junit.jupiter.api.Test;
 import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.RateLimitResult;
 import io.github.seojs0823.permitkit.RateLimiter;
+import io.github.seojs0823.permitkit.internal.algorithm.CompositeAlgorithm;
+import io.github.seojs0823.permitkit.internal.algorithm.CompositeState;
+import io.github.seojs0823.permitkit.internal.algorithm.Decision;
+import io.github.seojs0823.permitkit.internal.algorithm.FixedWindow;
 
 /**
  * 여러 한도를 함께 적용할 때의 판정을 검증한다.
