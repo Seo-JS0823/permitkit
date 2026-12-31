@@ -1,5 +1,6 @@
 package io.github.seojs0823.permitkit.spring.boot;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -10,6 +11,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
 
+import io.github.seojs0823.permitkit.RateLimitListener;
+import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitAdvisor;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitExceptionHandler;
@@ -26,14 +29,20 @@ public class PermitKitAutoConfiguration {
 
 	@Bean
 	@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-	static RateLimitRegistry rateLimitRegistry(ConfigurableListableBeanFactory beanFactory) {
-		return new RateLimitRegistry(beanFactory, RateLimiters.builder());
+	static RateLimitRegistry rateLimitRegistry(ConfigurableListableBeanFactory beanFactory,
+			ObjectProvider<RateLimitStore> store, ObjectProvider<RateLimitListener> listeners) {
+		RateLimiters.Builder builder = RateLimiters.builder();
+		store.ifAvailable(builder::store);
+		listeners.orderedStream().forEach(listener -> {
+			builder.listener(listener);
+		});
+		return new RateLimitRegistry(beanFactory, builder);
 	}
 	
 	@Bean
 	@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-	static RateLimitAdvisor rateLimitAdvisor(RateLimitRegistry registory) {
-		return new RateLimitAdvisor(registory);
+	static RateLimitAdvisor rateLimitAdvisor(ObjectProvider<RateLimitRegistry> registry) {
+		return new RateLimitAdvisor(() -> registry.getObject().get());
 	}
 	
 	
