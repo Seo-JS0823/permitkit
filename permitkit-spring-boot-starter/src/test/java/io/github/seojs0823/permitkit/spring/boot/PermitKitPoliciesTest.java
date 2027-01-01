@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,6 +20,7 @@ import io.github.seojs0823.permitkit.spring.RateLimitExceededException;
 /**
  * 설정 파일에 적은 정책에 대한 테스트.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class PermitKitPoliciesTest {
 
     static class PostService {
@@ -45,8 +49,23 @@ class PermitKitPoliciesTest {
 
     private final ApplicationContextRunner app =
             new ApplicationContextRunner().withUserConfiguration(UserApp.class)
-                    .withPropertyValues("permitkit.store=memory");
+                    .withPropertyValues(
+                    		"permitkit.store=memory",
+                    		"permitkit.policies.search.permits=1",
+                    		"permitkit.policies.search.period=1d");
 
+    @Test
+    @DisplayName("쓰는 곳이 없는 정책이 있으면 경고를 남긴다")
+    void warnsUnusedPolicy(CapturedOutput output) {
+    		app.withPropertyValues(
+    				"permitkit.policies.psot.permits=1",
+    				"permitkit.policies.psot.period=1m").run(context -> {
+    						assertThat(context).hasNotFailed();
+    						assertThat(output).contains("permitkit.policies.psot is not used");
+    						assertThat(output).doesNotContain("permitkit.policies.search is not used");
+    				});
+    }
+    
     @Test
     @DisplayName("설정 파일의 정책이 어노테이션의 정책을 대체한다")
     void replacesAnnotatedPolicy() {

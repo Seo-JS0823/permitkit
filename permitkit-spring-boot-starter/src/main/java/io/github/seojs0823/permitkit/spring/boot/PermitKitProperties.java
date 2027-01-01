@@ -32,9 +32,14 @@ record PermitKitProperties(
 	 * @param type 한도를 적용할 알고리즘
 	 * @param permits 허용할 요청 수
 	 * @param period 허용량을 적용할 기간. 적지 않으면 {@code null}이다.
+	 * @param onStoreFailure 이정책에만 적용할 저장소 장애 처리 방법. 적지 않으면
+	 *                       {@code null}이며 전체 설정을 따른다.
 	 */
 	record PolicyProperties(
-			@DefaultValue("token-bucket") RateLimitType type, long permits, Duration period) {
+			@DefaultValue("token-bucket") RateLimitType type,
+			long permits,
+			Duration period,
+			OnStoreFailure onStoreFailure) {
 	}
 	
 	/**

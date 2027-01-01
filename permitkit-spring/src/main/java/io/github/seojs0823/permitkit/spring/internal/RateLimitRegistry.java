@@ -14,6 +14,7 @@ import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.MethodIntrospector;
 import org.springframework.core.MethodIntrospector.MetadataLookup;
 
+import io.github.seojs0823.permitkit.OnStoreFailure;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.spring.RateLimit;
@@ -32,6 +33,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 	private final RateLimiters.Builder builder;
 	private final RateLimitPolicyFactory policyFactory = new RateLimitPolicyFactory();
 	private final Map<String, RateLimitPolicy> configured;
+	private final Map<String, OnStoreFailure> onStoreFailures;
 	
 	private volatile RateLimiters limiters;
 	
@@ -40,19 +42,21 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 	 * @param builder 저장소와 리스너 등을 지정해 둔 빌더. 찾은 정책을 여기에 더한다
 	 */
 	public RateLimitRegistry(ConfigurableListableBeanFactory beanFactory, RateLimiters.Builder builder) {
-		this(beanFactory, builder, Map.of());
+		this(beanFactory, builder, Map.of(), Map.of());
 	}
 	
 	/**
 	 * @param beanFactory 어노테이션을 찾을 빈이 있는 컨테이너
 	 * @param builder 저장소와 리스너 등을 지정해 둔 빌더. 찾은 정책을 여기에 더한다
 	 * @param configured 설정 파일의 정책. 이름이 같은 어노테이션의 정책을 대체한다
+	 * @param onStoreFailures 저장소 장애 시의 처리 방법을 따로 정한 정책의 이름과 그 방법
 	 */
 	public RateLimitRegistry(ConfigurableListableBeanFactory beanFactory, RateLimiters.Builder builder,
-			Map<String, RateLimitPolicy> configured) {
+			Map<String, RateLimitPolicy> configured, Map<String, OnStoreFailure> onStoreFailures) {
 		this.beanFactory = Objects.requireNonNull(beanFactory, "beanFactory");
 		this.builder = Objects.requireNonNull(builder, "builder");
 		this.configured = Map.copyOf(configured);
+		this.onStoreFailures = Map.copyOf(onStoreFailures);
 	}
 
 	/**
@@ -77,7 +81,14 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 				collect(beanType, policies, usages);
 			}
 		}
-		policies.values().forEach(builder::policy);
+		policies.values().forEach(policy -> {
+			OnStoreFailure onStoreFailure = onStoreFailures.get(policy.name());
+			if (onStoreFailure == null) {
+				builder.policy(policy);
+			} else {
+				builder.policy(policy, onStoreFailure);
+			}
+		});
 		
 		RateLimiters built = builder.build();
 		requirePolicies(built, usages);

@@ -21,6 +21,20 @@ import io.github.seojs0823.permitkit.spring.RateLimitStoreException;
  */
 class PermitKitStoreFailureTest {
 
+		/** 한도는 설정 파일에 맡기는 서비스. */
+		static class AccountService {
+				
+				@RateLimit(name = "search")
+				public String search() {
+						return "found";
+				}
+				
+				@RateLimit(name = "login")
+				public String login() {
+						return "welcome";
+				}
+		}
+		
     static class PostService {
 
         @RateLimit(name = "post", permits = 5, period = "1m")
@@ -89,9 +103,51 @@ class PermitKitStoreFailureTest {
             return new BrokenStore();
         }
     }
+    
+    @Configuration
+    static class AccountConfig {
+    		
+    		@Bean
+    		AccountService accountService() {
+    				return new AccountService();
+    		}
+    }
 
     private final ApplicationContextRunner app =
             new ApplicationContextRunner().withUserConfiguration(UserApp.class);
+    
+    /** 저장소가 고장 났고, 조회와 로그인이 함께 있는 앱 */
+    private final ApplicationContextRunner accountApp = 
+    				app.withUserConfiguration(BrokenStoreConfig.class, AccountConfig.class)
+    						.withPropertyValues(
+    								"permitkit.policies.search.permits=100",
+    								"permitkit.policies.search.period=1m",
+    								"permitkit.policies.login.permits=5",
+    								"permitkit.policies.login.period=1m");
+    
+    @Test
+    @DisplayName("정책에 allow를 적으면 그 정책만 통과시킨다")
+    void allowsOnlyChosenPolicy() {
+        accountApp.withPropertyValues("permitkit.policies.search.on-store-failure=allow").run(context -> {
+            AccountService accounts = context.getBean(AccountService.class);
+
+            assertThat(accounts.search()).isEqualTo("found");
+            assertThatThrownBy(accounts::login).isInstanceOf(RateLimitStoreException.class);
+        });
+    }
+
+    @Test
+    @DisplayName("전체를 allow로 열어 두어도 정책에 적은 deny가 이긴다")
+    void prefersPolicySetting() {
+        accountApp.withPropertyValues(
+                "permitkit.on-store-failure=allow",
+                "permitkit.policies.login.on-store-failure=deny").run(context -> {
+            AccountService accounts = context.getBean(AccountService.class);
+
+            assertThat(accounts.search()).isEqualTo("found");
+            assertThatThrownBy(accounts::login).isInstanceOf(RateLimitStoreException.class);
+        });
+    }
 
     @Test
     @DisplayName("설정하지 않으면 느린 저장소를 오래 기다리지 않고 거부한다")

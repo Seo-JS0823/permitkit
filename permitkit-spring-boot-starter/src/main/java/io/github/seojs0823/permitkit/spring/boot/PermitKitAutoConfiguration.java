@@ -22,6 +22,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
+import io.github.seojs0823.permitkit.OnStoreFailure;
 import io.github.seojs0823.permitkit.RateLimitListener;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
 import io.github.seojs0823.permitkit.RateLimitStore;
@@ -77,10 +78,15 @@ public final class PermitKitAutoConfiguration {
 		});
 		
 		Map<String, RateLimitPolicy> configured = new HashMap<>();
+		Map<String, OnStoreFailure> onStoreFailures = new HashMap<>();
 		properties.policies().forEach((name, policy) -> {
 			configured.put(name, createPolicy(name, policy));
+			
+			if (policy.onStoreFailure() != null) {
+				onStoreFailures.put(name, policy.onStoreFailure());
+			}
 		});
-		return new RateLimitRegistry(beanFactory, builder, configured);
+		return new RateLimitRegistry(beanFactory, builder, configured, onStoreFailures);
 	}
 	
 	/**
