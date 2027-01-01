@@ -14,7 +14,7 @@ import java.util.Objects;
  * {@link RateLimitPolicy}에서 사용해도 사용량이 합산되지 않으며, 여러 스레드가
  * 공유해도 안전하다.
  *
- * <p>종류, 허용량, 기간이 모두 같으면 동등하다. 기간은 길이로 비교하므로 60초와
+ * <p>종류, 허용량, 기간, 버킷의 크기가 모두 같으면 동등하다. 기간은 길이로 비교하므로 60초와
  * 1분은 같은 기간이다.
  *
  * @see RateLimitPolicy
@@ -24,13 +24,14 @@ public final class Limit {
 	private final RateLimitType type;
 	private final long permits;
 	private final Duration period;
+	private final long burst;
 	
 	/**
-	 * 토큰 버킷의 최대 허용량. 토큰을 보충하는 계산이 숫자 범위를 넘지 않게 한다.
+	 * 토큰 버킷의 최대 허용량이자 버킷의 최대 크기. 토큰을 보충하는 계산이 숫자 범위를 넘지 않게 한다.
 	 */
 	private static final long MAX_TOKEN_BUCKET_PERMITS = 1_000_000_000L;
 	
-	private Limit(RateLimitType type, long permits, Duration period) {
+	private Limit(RateLimitType type, long permits, Duration period, long burst) {
 		Objects.requireNonNull(type, "type");
 		
 		if (permits <= 0) {
@@ -42,9 +43,14 @@ public final class Limit {
 			throw new IllegalArgumentException("period must be positive: " + period);
 		}
 		
+		if (burst <= 0) {
+			throw new IllegalArgumentException("burst must be positive: " + burst);
+		}
+		
 		this.type = type;
 		this.permits = permits;
 		this.period = period;
+		this.burst = burst;
 	}
 	
 	/**
@@ -62,7 +68,7 @@ public final class Limit {
 	 * @throws IllegalArgumentException {@code permits} 또는 {@code period}가 0 이하인 경우
 	 */
 	public static Limit fixedWindow(long permits, Duration period) {
-		return new Limit(RateLimitType.FIXED_WINDOW, permits, period);
+		return new Limit(RateLimitType.FIXED_WINDOW, permits, period, permits);
 	}
 	
 	/**
@@ -80,10 +86,33 @@ public final class Limit {
 	 *                                  {@code permits}가 1,000,000,000을 초과하는 경우
 	 */
 	public static Limit tokenBucket(long permits, Duration period) {
+		return tokenBucket(permits, period, permits);
+	}
+	
+	/**
+	 * 버킷의 크기를 따로 정한 토큰 버킷 방식의 한도를 생성한다.
+	 * 
+	 * <p>{@code period}마다 {@code permits}개가 채워지는 속도는 같고, 한꺼번에 허용하는 수만
+	 * {@code burst}로 정한다. 평균 속도는 그대로 두고 순간적인 몰림을 줄이거나 늘릴 때 쓴다.
+	 * 
+	 * @param permits {@code period} 동안 보충되는 토큰 수
+	 * @param period 토큰 {@code permits}개를 보충하는 데 걸리는 시간
+	 * @param burst 버킷의 최대 토큰 수. 가득 찬 상태로 시작한다
+	 * @return 토큰 버킷 방식의 한도
+	 * @throws NullPointerException {@code period}가 {@code null}인 경우
+	 * @throws IllegalArgumentException 0 이하인 값이 있거나, {@code permits} 또는
+	 *                                  {@code burst}가 1,000,000,000을 초과하는 경우
+	 */
+	public static Limit tokenBucket(long permits, Duration period, long burst) {
 		if (permits > MAX_TOKEN_BUCKET_PERMITS) {
-			throw new IllegalArgumentException("permits must be at most " + MAX_TOKEN_BUCKET_PERMITS + " for token bucket: " + permits);
+			throw new IllegalArgumentException("permits must be at most " + MAX_TOKEN_BUCKET_PERMITS
+					+ " for token bucket: " + permits);
 		}
-		return new Limit(RateLimitType.TOKEN_BUCKET, permits, period);
+		if (burst > MAX_TOKEN_BUCKET_PERMITS) {
+			throw new IllegalArgumentException(
+					"busrt must be at most " + MAX_TOKEN_BUCKET_PERMITS + ": " + burst);
+		}
+		return new Limit(RateLimitType.TOKEN_BUCKET, permits, period, burst);
 	}
 	
 	/**
@@ -100,7 +129,7 @@ public final class Limit {
 	 * @throws IllegalArgumentException {@code permits} 또는 {@code period}가 0 이하인 경우
 	 */
 	public static Limit slidingWindowLog(long permits, Duration period) {
-		return new Limit(RateLimitType.SLIDING_WINDOW_LOG, permits, period);
+		return new Limit(RateLimitType.SLIDING_WINDOW_LOG, permits, period, permits);
 	}
 	
 	/**
@@ -119,7 +148,7 @@ public final class Limit {
 	 * @throws IllegalArgumentException {@code permits} 또는 {@code period}가 0 이하인 경우
 	 */
 	public static Limit leakyBucket(long permits, Duration period) {
-		return new Limit(RateLimitType.LEAKY_BUCKET, permits, period);
+		return new Limit(RateLimitType.LEAKY_BUCKET, permits, period, permits);
 	}
 	
 	public RateLimitType type() {
@@ -145,17 +174,27 @@ public final class Limit {
 		return period;
 	}
 	
+	/**
+	 * 버킷의 크기를 반환한다. 토큰 버킷이 아니면 {@link #permits()}와 같다.
+	 * 
+	 * @return 1 이상의 버킷 크기
+	 */
+	public long burst() {
+		return burst;
+	}
+	
 	@Override
 	public boolean equals(Object other) {
 		if (this == other) return true;
 		if(!(other instanceof Limit that)) return false;
 		return type == that.type
 				&& permits == that.permits
-				&& period.equals(that.period);
+				&& period.equals(that.period)
+				&& burst == that.burst;
 	}
 	
 	@Override
 	public int hashCode() {
-		return Objects.hash(type, permits, period);
+		return Objects.hash(type, permits, period, burst);
 	}
 }

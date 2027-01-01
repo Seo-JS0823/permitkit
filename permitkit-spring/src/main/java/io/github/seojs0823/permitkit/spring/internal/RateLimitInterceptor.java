@@ -35,7 +35,7 @@ public final class RateLimitInterceptor implements MethodInterceptor {
 	/** {@link RateLimit#keyGenerator()}를 쓰지 않을 때 사용한다. */
 	public RateLimitInterceptor(Supplier<RateLimiters> limiters) {
 		this(limiters, name -> {
-			throw new IllegalArgumentException("key generators are not supported: " + name);
+			throw new IllegalStateException("key generators are not supported: " + name);
 		});
 	}
 	

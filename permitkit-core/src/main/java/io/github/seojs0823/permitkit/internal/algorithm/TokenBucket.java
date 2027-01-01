@@ -23,7 +23,7 @@ public final class TokenBucket implements Algorithm<TokenBucketState> {
 	@Override
 	public TokenBucketState initialState(Instant now) {
 		Objects.requireNonNull(now, "now");
-		return new TokenBucketState(limit.permits(), now);
+		return new TokenBucketState(limit.burst(), now);
 	}
 
 	@Override
@@ -49,7 +49,7 @@ public final class TokenBucket implements Algorithm<TokenBucketState> {
 	@Override
 	public Instant expiresAt(TokenBucketState state) {
 		Objects.requireNonNull(state, "state");
-		long missing = limit.permits() - state.tokens();
+		long missing = limit.burst() - state.tokens();
 		return state.refilledAt().plus(timeToFill(missing));
 	}
 
@@ -60,8 +60,8 @@ public final class TokenBucket implements Algorithm<TokenBucketState> {
 	 * 채운 토큰만큼만 앞으로 옮긴다.
 	 */
 	private TokenBucketState refill(TokenBucketState state, Instant now) {
-		if (state.tokens() > limit.permits()) {
-			state = new TokenBucketState(limit.permits(), state.refilledAt());
+		if (state.tokens() > limit.burst()) {
+			state = new TokenBucketState(limit.burst(), state.refilledAt());
 		}
 		
 		// 동시 요청에서는 다른 스레드가 더 늦은 시각의 상태를 먼저 저장할 수 있다.
@@ -72,7 +72,7 @@ public final class TokenBucket implements Algorithm<TokenBucketState> {
 		Duration elapsed = Duration.between(state.refilledAt(), now);
 		long newTokens = elapsed.multipliedBy(limit.permits()).dividedBy(limit.period());
 		
-		if (state.tokens() + newTokens >= limit.permits()) {
+		if (state.tokens() + newTokens >= limit.burst()) {
 			return initialState(now);
 		}
 		

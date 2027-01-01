@@ -39,19 +39,19 @@ final class LuaScripts {
             """;
 
     private static final String TOKEN_BUCKET = """
-            local function tokenBucket(key, permits, period)
+            local function tokenBucket(key, permits, period, burst)
                 local function timeToFill(count)
                     return math.ceil(count * period / permits)
                 end
 
                 local saved = redis.call('HMGET', key, 'tokens', 'refilledAt')
-                local tokens = math.min(tonumber(saved[1]) or permits, permits)
+                local tokens = math.min(tonumber(saved[1]) or burst, burst)
                 local refilledAt = tonumber(saved[2]) or now
 
                 if now > refilledAt then
                     local newTokens = math.floor((now - refilledAt) * permits / period)
-                    if tokens + newTokens >= permits then
-                        tokens = permits
+                    if tokens + newTokens >= burst then
+                        tokens = burst
                         refilledAt = now
                     else
                         tokens = tokens + newTokens
@@ -65,7 +65,7 @@ final class LuaScripts {
                 return 0, function()
                     tokens = tokens - 1
                     redis.call('HSET', key, 'tokens', tokens, 'refilledAt', refilledAt)
-                    local fullAt = refilledAt + timeToFill(permits - tokens)
+                    local fullAt = refilledAt + timeToFill(burst - tokens)
                     redis.call('PEXPIRE', key, math.ceil((fullAt - now) / 1000))
                 end
             end
@@ -115,11 +115,12 @@ final class LuaScripts {
             local saves = {}
 
             for i, key in ipairs(KEYS) do
-                local decide = algorithms[ARGV[i * 3 - 1]]
-                local permits = tonumber(ARGV[i * 3])
-                local period = tonumber(ARGV[i * 3 + 1])
+                local decide = algorithms[ARGV[i * 4 - 2]]
+                local permits = tonumber(ARGV[i * 4 - 1])
+                local period = tonumber(ARGV[i * 4])
+                local burst = tonumber(ARGV[i * 4 + 1])
 
-                local wait, save = decide(key, permits, period)
+                local wait, save = decide(key, permits, period, burst)
                 if save then
                     table.insert(saves, save)
                 else

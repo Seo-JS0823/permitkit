@@ -62,6 +62,7 @@ final class RedisExecutor {
 			args.add(bytes(limit.type().name()));
 			args.add(bytes(Long.toString(limit.permits())));
 			args.add(bytes(Long.toString(toMicros(limit.period()))));
+			args.add(bytes(Long.toString(limit.burst())));
 		}
 		
 		List<Long> result = connection.sync().eval(

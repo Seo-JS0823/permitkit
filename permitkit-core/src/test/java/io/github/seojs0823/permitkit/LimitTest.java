@@ -77,7 +77,33 @@ class LimitTest {
 	void notEqualWhenTypeDiffers() {
 		assertNotEquals(
 				Limit.fixedWindow(100, Duration.ofMinutes(1)), Limit.tokenBucket(100, Duration.ofMinutes(1)));
-		
-		
+	}
+	
+	@Test
+	@DisplayName("버킷의 크기를 정하지 않으면 허용량과 같다")
+	void usesPermitsAsDefaultBurst() {
+		assertEquals(60, Limit.tokenBucket(60, Duration.ofMinutes(1)).burst());
+		assertEquals(
+				Limit.tokenBucket(60, Duration.ofMinutes(1)),
+				Limit.tokenBucket(60, Duration.ofMinutes(1), 60));
+	}
+
+	@Test
+	@DisplayName("버킷의 크기가 다르면 다른 한도다")
+	void notEqualWhenBurstDiffers() {
+		assertNotEquals(
+				Limit.tokenBucket(60, Duration.ofMinutes(1), 10),
+				Limit.tokenBucket(60, Duration.ofMinutes(1), 20));
+	}
+
+	@Test
+	@DisplayName("버킷의 크기는 1부터 10억까지 만들 수 있다")
+	void rejectsInvalidBurst() {
+		assertThrows(
+				IllegalArgumentException.class,
+				() -> Limit.tokenBucket(60, Duration.ofMinutes(1), 0));
+		assertThrows(
+				IllegalArgumentException.class,
+				() -> Limit.tokenBucket(60, Duration.ofMinutes(1), 1_000_000_001L));
 	}
 }

@@ -74,4 +74,45 @@ class TokenBucketTest {
         // 가득 찬 2개에서 1개를 꺼냈다.
         assertEquals(new TokenBucketState(1, later), decision.nextState());
     }
+    
+    @Test
+    @DisplayName("버킷의 크기만큼만 한꺼번에 허용하고, 채우는 속도는 그대로다")
+    void limitsBurst() {
+        // 1초에 1개씩 채워지고, 한꺼번에는 10개까지다.
+        TokenBucket small = new TokenBucket(Limit.tokenBucket(60, Duration.ofMinutes(1), 10));
+        TokenBucketState state = small.initialState(START);
+
+        for (int i = 0; i < 10; i++) {
+            Decision<TokenBucketState> decision = small.decide(state, START);
+            assertTrue(decision.allowed());
+            state = decision.nextState();
+        }
+
+        Decision<TokenBucketState> rejected = small.decide(state, START);
+        assertFalse(rejected.allowed());
+        assertEquals(Duration.ofSeconds(1), rejected.retryAfter());
+        // 빈 버킷 10개가 다시 가득 차는 시각
+        assertEquals(START.plusSeconds(10), small.expiresAt(state));
+    }
+
+    @Test
+    @DisplayName("버킷의 크기를 허용량보다 크게 정할 수 있다")
+    void savesMoreThanPermits() {
+        TokenBucket large = new TokenBucket(Limit.tokenBucket(2, Duration.ofMinutes(1), 5));
+
+        Decision<TokenBucketState> decision =
+                large.decide(new TokenBucketState(0, START), START.plus(Duration.ofHours(1)));
+
+        assertEquals(4, decision.nextState().tokens());
+    }
+    
+    @Test
+    @DisplayName("버킷의 크기를 줄이면 모아 둔 토큰도 새 크기까지만 남는다")
+    void dropsTokensOverNewBurst() {
+    		TokenBucket reduced = new TokenBucket(Limit.tokenBucket(60, Duration.ofMinutes(1), 2));
+    		
+    		Decision<TokenBucketState> decision = reduced.decide(new TokenBucketState(10, START), START);
+    		
+    		assertEquals(new TokenBucketState(1, START), decision.nextState());
+    }
 }

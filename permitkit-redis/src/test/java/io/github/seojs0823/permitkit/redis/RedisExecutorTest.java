@@ -70,8 +70,11 @@ class RedisExecutorTest {
 	              List.of(Limit.slidingWindowLog(5, Duration.ofSeconds(10))),
 	              List.of(Limit.leakyBucket(5, Duration.ofSeconds(10))),
 	              List.of(Limit.leakyBucket(7, ONE_MINUTE)),
+	              // 버킷의 크기가 허용량보다 작거나 크다.
+	              List.of(Limit.tokenBucket(5, Duration.ofSeconds(10), 2)),
+	              List.of(Limit.tokenBucket(5, Duration.ofSeconds(10), 8)),
 	              // 네 알고리즘을 함께 건다.
-	              List.of(Limit.tokenBucket(5, Duration.ofSeconds(10)),
+	              List.of(Limit.tokenBucket(5, Duration.ofSeconds(10), 3),
 	                      Limit.fixedWindow(20, ONE_MINUTE),
 	                      Limit.slidingWindowLog(30, Duration.ofMinutes(2)),
 	                      Limit.leakyBucket(60, ONE_MINUTE)));
