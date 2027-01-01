@@ -1,6 +1,7 @@
 package io.github.seojs0823.permitkit.spring.internal;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -112,6 +113,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		methods.forEach((method, rateLimit) -> {
 			usages.putIfAbsent(rateLimit.name(), method);
 			
+			checkProxyable(method);
 			checkMaxWait(method, rateLimit);
 			checkKeyGenerator(method, rateLimit);
 			
@@ -156,6 +158,17 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 				log.warn("permitkit.policies." + name + " is not used by any @RateLimit, used names: "
 						+ usages.keySet());
 			}
+		}
+	}
+	
+	private static void checkProxyable(Method method) {
+		int modifiers = method.getModifiers();
+		if (   Modifier.isPrivate(modifiers)
+				|| Modifier.isStatic(modifiers)
+				|| Modifier.isFinal(modifiers)) {
+			throw new RateLimitConfigurationException(
+					"@RateLimit cannot be applied to private, static or final method: "
+					+ describe(method), null);
 		}
 	}
 	

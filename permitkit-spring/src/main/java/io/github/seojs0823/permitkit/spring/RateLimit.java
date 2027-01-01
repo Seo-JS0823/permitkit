@@ -13,6 +13,8 @@ import io.github.seojs0823.permitkit.RateLimitType;
  * 
  * <p>한도를 넘으면 메서드를 실행하지 않고
  * {@link RateLimitExceededException}을 던진다.
+ * 
+ * <p>다른 빈에서 호출할 때만 적용된다. 같은 객체에서 {@code this}로 부르면 적용되지 않는다.
  */
 @Documented
 @Target(ElementType.METHOD)

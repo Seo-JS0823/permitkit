@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.autoproxy.DefaultAdvisorAutoProxyCreator;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.beans.factory.InitializingBean;
@@ -92,6 +94,30 @@ class RateLimitRegistryTest {
             return "created by " + userId;
         }
     }
+    
+    static class PrivateMethodService {
+    		
+    		@RateLimit(name = "post", permits = 1, period = "1m")
+    		private String create() {
+    				return "created";
+    		}
+    }
+    
+    static class StaticMethodService {
+    		
+    		@RateLimit(name = "post", permits = 1, period = "1m")
+    		public static String create() {
+    				return "created";
+    		}
+    }
+    
+    static class FinalMethodService {
+    		
+    		@RateLimit(name = "post", permits = 1, period = "1m")
+    		public final String create() {
+    				return "created";
+    		}
+    }
 
     /** 초기화하는 도중에 제한된 메서드를 부른다. */
     static class EagerCaller implements InitializingBean {
@@ -136,6 +162,18 @@ class RateLimitRegistryTest {
         PostService postService() {
             return new PostService();
         }
+    }
+    
+    @ParameterizedTest
+    @ValueSource(classes = {
+    		PrivateMethodService.class, StaticMethodService.class, FinalMethodService.class
+    })
+    @DisplayName("프록시가 대신 받을 수 없는 메서드에 붙이면 시작하지 않는다")
+    void rejectsMethodThatCannotBeProxied(Class<?> bean) {
+        RateLimitConfigurationException e = assertThrows(RateLimitConfigurationException.class,
+        		() -> start(bean));
+
+        assertTrue(e.getMessage().contains(bean.getSimpleName() + ".create"));
     }
     
     @Test
