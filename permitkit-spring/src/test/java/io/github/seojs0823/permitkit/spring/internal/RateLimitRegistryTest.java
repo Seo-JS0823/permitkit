@@ -3,6 +3,7 @@ package io.github.seojs0823.permitkit.spring.internal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,23 @@ import io.github.seojs0823.permitkit.spring.RateLimitExceededException;
  */
 class RateLimitRegistryTest {
 
+		static class NameOnlyService {
+				
+				@RateLimit(name = "search")
+				public String search() {
+						return "found";
+				}
+		}
+		
+		@Test
+		@DisplayName("이름만 적었는데 그 이름의 정책이 없으면 시작하지 않는다")
+		void rejectsMissingPolicy() {
+				RateLimitConfigurationException e = assertThrows(RateLimitConfigurationException.class,
+						() -> start(NameOnlyService.class));
+				
+				assertTrue(e.getMessage().contains("NameOnlyService.search"));
+		}
+	
     static class PostService {
 
         @RateLimit(name = "post", key = "#userId", permits = 1, period = "1m", type = RateLimitType.FIXED_WINDOW)

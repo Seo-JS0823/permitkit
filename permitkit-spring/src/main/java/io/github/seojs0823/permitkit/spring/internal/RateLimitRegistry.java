@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -24,6 +26,8 @@ import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
  */
 public final class RateLimitRegistry implements SmartInitializingSingleton, Supplier<RateLimiters> {
 
+	private static final Log log = LogFactory.getLog(RateLimitRegistry.class);
+	
 	private final ConfigurableListableBeanFactory beanFactory;
 	private final RateLimiters.Builder builder;
 	private final RateLimitPolicyFactory policyFactory = new RateLimitPolicyFactory();
@@ -66,23 +70,30 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 	@Override
 	public void afterSingletonsInstantiated() {
 		Map<String, RateLimitPolicy> policies = new LinkedHashMap<>(configured);
+		Map<String, Method> usages = new LinkedHashMap<>();
 		for (String beanName : beanFactory.getBeanNamesForType(Object.class)) {
 			Class<?> beanType = AutoProxyUtils.determineTargetClass(beanFactory, beanName);
 			if (beanType != null) {
-				collect(beanType, policies);
+				collect(beanType, policies, usages);
 			}
 		}
 		policies.values().forEach(builder::policy);
 		
-		limiters = builder.build();
+		RateLimiters built = builder.build();
+		requirePolicies(built, usages);
+		warnUnusedPolicies(usages);
+		limiters = built;
 	}
 	
-	private void collect(Class<?> beanType, Map<String, RateLimitPolicy> policies) {
+	private void collect(Class<?> beanType, Map<String, RateLimitPolicy> policies, Map<String, Method> usages) {
 		MetadataLookup<RateLimit> lookup = method -> method.getAnnotation(RateLimit.class);
 		Map<Method, RateLimit> methods = MethodIntrospector.selectMethods(beanType, lookup);
 		
 		methods.forEach((method, rateLimit) -> {
+			usages.putIfAbsent(rateLimit.name(), method);
+			
 			if (configured.containsKey(rateLimit.name())) {
+				log.info("permitkit.policies." + rateLimit.name() + " is applied to @RateLimit on " + describe(method));
 				return;
 			}
 			
@@ -98,5 +109,31 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 						"conflicting rate limit policies with the same name: " + policy.name(), null);
 			}
 		});
+	}
+	
+	/** 정책이 없는 이름을 쓰는 메서드가 있으면 시작을 멈춘다. */
+	private static void requirePolicies(RateLimiters built, Map<String, Method> usages) {
+		usages.forEach((name, method) -> {
+			try {
+				built.get(name);
+			} catch (IllegalArgumentException e) {
+				throw new RateLimitConfigurationException(
+						"no policy named " + name + " for @RateLimit on " + describe(method), e);
+			}
+		});
+	}
+	
+	/** 설정 파일에 적었지만 아무도 쓰지 않은 정책을 알린다. */
+	private void warnUnusedPolicies(Map<String, Method> usages) {
+		for (String name : configured.keySet()) {
+			if (!usages.containsKey(name)) {
+				log.warn("permitkit.policies." + name + " is not used by any @RateLimit, used names: "
+						+ usages.keySet());
+			}
+		}
+	}
+	
+	private static String describe(Method method) {
+		return method.getDeclaringClass().getSimpleName() + "." + method.getName();
 	}
 }
