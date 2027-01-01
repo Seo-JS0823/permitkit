@@ -86,6 +86,7 @@ public final class DefaultRateLimiter implements RateLimiter {
 	/**
 	 * 상태를 저장소에 두어 여러 인스턴스가 한도를 함께 쓰는 {@code RateLimiter}를 만든다.
 	 * 
+	 * @param keyPrefix 저장 키의 맨 앞에 붙일 접두사
 	 * @param policy 적용할 정책. 이름과 한도가 같은 인스턴스끼리 한도를 함께 쓴다.
 	 * @param store 상태를 보관할 저장소
 	 * @param onStoreFailure 저장소 장애로 판정하지 못했을 때 처리하는 방법

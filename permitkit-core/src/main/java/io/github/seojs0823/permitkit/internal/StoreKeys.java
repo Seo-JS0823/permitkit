@@ -14,7 +14,7 @@ import io.github.seojs0823.permitkit.RateLimitPolicy;
  * 
  * <pre>
  * 접두사:이름의 길이:이름:한도:요청 키
- * permitkit:4:post:FIXED_WIDNOW-PT1M:userA
+ * permitkit:4:post:FIXED_WINDOW-PT1M:userA
  * </pre>
  * 
  * <p>이름 앞에 길이를 적으므로 이름이나 요청 키에 {@code :}이 있어도 겹치지 않는다.

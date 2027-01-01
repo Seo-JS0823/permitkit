@@ -178,7 +178,7 @@ public final class RateLimiters {
 		 */
 		public Builder keyPrefix(String keyPrefix) {
 			Objects.requireNonNull(keyPrefix, "keyPrefix");
-			if (keyPrefix == null || keyPrefix.isBlank()) {
+			if (keyPrefix.isBlank()) {
 				throw new IllegalArgumentException("keyPrefix must not be blank");
 			}
 			this.keyPrefix = keyPrefix;

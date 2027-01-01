@@ -57,6 +57,15 @@ class StoreKeysTest {
     	);
     }
 
+    @Test
+    @DisplayName("접두사가 다르면 다른 키를 쓴다")
+    void separatesKeyPrefixes() {
+    	RateLimitPolicy post = RateLimitPolicy.of("post", PER_MINUTE);
+    	
+    	assertEquals("shop:4:post:FIXED_WINDOW-PT1M:kim", new StoreKeys("shop", post).of("kim"));
+    	assertEquals("blog:4:post:FIXED_WINDOW-PT1M:kim", new StoreKeys("blog", post).of("kim"));
+    }
+    
     private static String keyOf(String key, String name, Limit... limits) {
         return new StoreKeys("permitkit", RateLimitPolicy.of(name, limits)).of(key);
     }
