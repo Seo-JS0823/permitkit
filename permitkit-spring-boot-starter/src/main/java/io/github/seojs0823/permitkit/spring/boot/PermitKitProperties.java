@@ -16,6 +16,7 @@ import io.github.seojs0823.permitkit.RateLimitType;
  * @param store 사용할 저장소. 적지 않으면 {@code null}이며 자동으로 고른다.
  * @param keyPrefix 저장 키의 맨 앞에 붙일 접두사
  * @param storeTimeout 저장소를 쓰는 판정 하나를 기다릴 최대 시간
+ * @param maxInFlight 저장소를 쓰는 판정을 동시에 진행할 최대 개수
  * @param onStoreFailure 저장소 장애로 판정하지 못했을 때 요청을 처리하는 방법
  * @param policies 이름마다 적은 정책. 적지 않으면 비어 있다
  */
@@ -24,6 +25,7 @@ record PermitKitProperties(
 		StoreType store,
 		@DefaultValue("permitkit") String keyPrefix,
 		@DefaultValue("100ms") Duration storeTimeout,
+		@DefaultValue("256") int maxInFlight,
 		@DefaultValue("deny") OnStoreFailure onStoreFailure,
 		@DefaultValue Map<String, PolicyProperties> policies) {
 

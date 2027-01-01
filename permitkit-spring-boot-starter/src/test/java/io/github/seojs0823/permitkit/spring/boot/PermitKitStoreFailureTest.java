@@ -126,6 +126,15 @@ class PermitKitStoreFailureTest {
     								"permitkit.policies.login.period=1m");
     
     @Test
+    @DisplayName("max-in-flight가 0이면 시작을 멈춘다")
+    void rejectsZeroMaxInFlight() {
+        app.withPropertyValues("permitkit.store=memory", "permitkit.max-in-flight=0")
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause()
+                        .hasMessageContaining("maxInFlight must be positive"));
+    }
+    
+    @Test
     @DisplayName("정책에 allow를 적으면 그 정책만 통과시킨다")
     void allowsOnlyChosenPolicy() {
         accountApp.withPropertyValues("permitkit.policies.search.on-store-failure=allow").run(context -> {

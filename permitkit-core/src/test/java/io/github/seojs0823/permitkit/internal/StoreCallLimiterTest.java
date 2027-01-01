@@ -132,6 +132,29 @@ class StoreCallLimiterTest {
         assertThrows(IllegalArgumentException.class, () -> new StoreCallLimiter(SHORT, 0));
         assertThrows(IllegalArgumentException.class,
                 () -> RateLimiters.builder().storeTimeout(Duration.ZERO));
+        assertThrows(IllegalArgumentException.class,
+            () -> RateLimiters.builder().maxInFlight(0));
+    }
+    
+    @Test
+    @DisplayName("모든 정책이 maxInFlight에 적은 상한 하나를 함께 쓴다")
+    void sharesMaxInFlight() {
+        RateLimiters limiters = RateLimiters.builder()
+                .policy(RateLimitPolicy.of("login", Limit.fixedWindow(1, Duration.ofMinutes(1))))
+                .policy(RateLimitPolicy.of("search", Limit.fixedWindow(1, Duration.ofMinutes(1))))
+                .store(new HangingStore())
+                .storeTimeout(SHORT)
+                .maxInFlight(1)
+                .build();
+
+        assertTimeoutPreemptively(GIVE_UP, () -> {
+            // 하나뿐인 자리를 login이 차지한 채 끝나지 않는다.
+            limiters.get("login").tryAcquire("userA");
+            RateLimitResult result = limiters.get("search").tryAcquire("userA");
+
+            assertEquals("too many store calls in flight",
+                    result.failureCause().orElseThrow().getMessage());
+        });
     }
 
     /**

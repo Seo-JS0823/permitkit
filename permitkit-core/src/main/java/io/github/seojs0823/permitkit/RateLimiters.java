@@ -82,8 +82,9 @@ public final class RateLimiters {
 	 * <p>여러 스레드에서 동시에 사용하는 것은 안전하지 않다.
 	 */
 	public static final class Builder {
-		/** 동시에 진행할 저장소 판정의 상한. 부하 시험을 거쳐 정하기 전까지 쓰는 임시 기본값이다. */
-		private static final int MAX_IN_FLIGHT = 256;
+		
+		/** 부하 시험을 거쳐 정하기 전까지 쓰는 임시 기본값 */
+		private int maxInFlight = 256;
 		
 		private final Map<String, RateLimitPolicy> policies = new HashMap<>();
 		private final Map<String, OnStoreFailure> overrides = new HashMap<>();
@@ -223,6 +224,28 @@ public final class RateLimiters {
 		}
 		
 		/**
+		 * 저장소를 쓰는 판정을 동시에 몇 개까지 진행할지 지정한다.
+		 * 
+		 * <p>상한에 이르면 저장소를 부르지 않고 바로 저장소 장애로 보며, {@link OnStoreFailure}
+		 * 설정에 따라 처리한다. 저장소가 느려졌을 때 끝나지 않은 호출이 한없이 쌓이지 않게 한다.
+		 * 
+		 * <p>모든 정책이 상한 하나를 함께 쓴다. 지정하지 않으면 256이다. 저장소를 지정하지
+		 * 않았다면 쓰이지 않는다.
+		 * 
+		 * @param maxInFlight 동시에 진행할 최대 개수
+		 * @return 이 빌더
+		 * @throws IllegalArgumentException {@code maxInFlight}가 0 이하인 경우
+		 */
+		public Builder maxInFlight(int maxInFlight) {
+			if (maxInFlight <= 0) {
+				throw new IllegalArgumentException(
+						"maxInFlight must be positive: " + maxInFlight);
+			}
+			this.maxInFlight = maxInFlight;
+			return this;
+		}
+		
+		/**
 		 * 판정 결과를 전달받을 리스너를 추가한다.
 		 * 
 		 * <p>모든 정책의 결과를 전달하며, 여러 개를 추가하면 추가한 순서대로 호출한다.
@@ -245,7 +268,7 @@ public final class RateLimiters {
 		 * @return 새로운 {@code RateLimiters}
 		 */
 		public RateLimiters build() {
-			StoreCallLimiter callLimiter = new StoreCallLimiter(storeTimeout, MAX_IN_FLIGHT);
+			StoreCallLimiter callLimiter = new StoreCallLimiter(storeTimeout, maxInFlight);
 			
 			Map<String, RateLimiter> limiters = new HashMap<>();
 			for (RateLimitPolicy policy : policies.values()) {
