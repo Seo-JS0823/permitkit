@@ -132,6 +132,15 @@ public final class DefaultRateLimiter implements RateLimiter {
 	@Override
 	public RateLimitResult tryAcquire(String key, Duration maxWait) throws InterruptedException {
 		checkKey(key);
+		return acquireWithin(key, maxWait);
+	}
+	
+	@Override
+	public RateLimitResult tryAcquire(Duration maxWait) throws InterruptedException {
+		return acquireWithin(SHARED_KEY, maxWait);
+	}
+	
+	private RateLimitResult acquireWithin(String key, Duration maxWait) throws InterruptedException {
 		Objects.requireNonNull(maxWait, "maxWait");
 		if (maxWait.isNegative()) {
 			throw new IllegalArgumentException("maxWait must not be negative: " + maxWait);

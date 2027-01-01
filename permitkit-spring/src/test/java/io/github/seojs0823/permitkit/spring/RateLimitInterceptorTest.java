@@ -31,6 +31,12 @@ class RateLimitInterceptorTest {
             created++;
             return "created: " + title;
         }
+        
+        @RateLimit(name = "post", maxWait = "5m")
+        public String createPatiently(String title) {
+        		created++;
+        		return "created: " + title;
+        }
 
         public String find() {
             return "found";
@@ -86,6 +92,36 @@ class RateLimitInterceptorTest {
 
         assertThrows(RateLimitStoreException.class, () -> service.create("1"));
         assertEquals(0, target.created);
+    }
+    
+    @Test
+    @DisplayName("maxWait를 적으면 한도가 풀릴 때까지 기다렸다가 실행한다")
+    void waitsWithinMaxWait() {
+    		PostService service = proxy(RateLimiters.builder()
+    				.policy(RateLimitPolicy.of("post", Limit.tokenBucket(1, Duration.ofMillis(200))))
+    				.build());
+    		
+    		service.createPatiently("1");
+    		
+    		assertEquals("created: 2", service.createPatiently("2"));
+    }
+    
+    @Test
+    @DisplayName("기다리는 중에 인터럽트되면 메서드를 실행하지 않고 알린다")
+    void reportsInterruption() {
+    		PostService service = proxy(RateLimiters.builder()
+    				.policy(RateLimitPolicy.of("post", Limit.tokenBucket(1, Duration.ofMinutes(1))))
+    				.build());
+    		
+    		service.createPatiently("1");
+    		
+    		// 미리 인터럽트해 두면 기다리지 않고 바로 멈춘다.
+    		Thread.currentThread().interrupt();
+    		
+    		assertThrows(RateLimitInterruptedException.class, () -> service.createPatiently("2"));
+    		// 인터럽트 상태가 남아 있는지 확인하면서, 다음 테스트를 위해 지운다.
+    		assertTrue(Thread.interrupted());
+    		assertEquals(1, target.created);
     }
 
     /** 진짜 객체 앞에 대리인을 세운다. */

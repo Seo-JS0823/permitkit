@@ -78,4 +78,19 @@ public interface RateLimiter {
 	 *                                  경우
 	 */
 	RateLimitResult tryAcquire(String key, Duration maxWait) throws InterruptedException;
+	
+	/**
+	 * 모든 호출자가 공유하는 하나의 한도로 요청을 판정하고, 거부되면 최대 {@code maxWiat}까지
+	 * 기다리며 다시 시도한다.
+	 * 
+	 * <p>기다리는 방식은 {@link #tryAcquire(String, Duration)}과 같다.
+	 * 
+	 * @param maxWait 기다릴 수 있는 최대 시간. 0이면 기다리지 않는다.
+	 * @return 마지막 시도의 판정 결과
+	 * @throws InterruptedException 기다리는 중에 현재 스레드가 인터럽트된 경우. 이때
+	 *                              사용량은 차감되지 않는다.
+   * @throws NullPointerException {@code maxWait}가 {@code null}인 경우
+   * @throws IllegalArgumentException {@code maxWait}가 음수인 경우
+	 */
+	RateLimitResult tryAcquire(Duration maxWait) throws InterruptedException;
 }

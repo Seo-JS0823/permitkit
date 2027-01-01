@@ -45,6 +45,14 @@ class RateLimitRegistryTest {
 				assertTrue(e.getMessage().contains("NameOnlyService.search"));
 		}
 		
+		static class WrongWaitService {
+				
+				@RateLimit(name = "post", permits = 1, period = "1m", maxWait = "soon")
+				public String create() {
+						return "created";
+				}
+		}
+		
 		static class SearchService {
 				
 				@RateLimit(name = "search", limits = {
@@ -128,6 +136,15 @@ class RateLimitRegistryTest {
         PostService postService() {
             return new PostService();
         }
+    }
+    
+    @Test
+    @DisplayName("maxWait를 잘못 적으면 시작하지 않는다")
+    void rejectsInvalidMaxWait() {
+    		RateLimitConfigurationException e = assertThrows(RateLimitConfigurationException.class,
+    				() -> start(WrongWaitService.class));
+    		
+    		assertTrue(e.getMessage().contains("invalid maxWait on WrongWaitService.create"));
     }
 
     @Test

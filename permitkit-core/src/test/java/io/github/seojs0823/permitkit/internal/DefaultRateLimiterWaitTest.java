@@ -101,4 +101,15 @@ class DefaultRateLimiterWaitTest {
                 () -> limiter.tryAcquire("userA", Duration.ofSeconds(-1)));
         assertThrows(NullPointerException.class, () -> new DefaultRateLimiter(LIMIT, time, null));
     }
+    
+    @Test
+    @DisplayName("키 없는 요청도 기다렸다가 허용한다")
+    void waitsWithoutKey() throws InterruptedException {
+    	limiter.tryAcquire();
+    	
+    	RateLimitResult result = limiter.tryAcquire(Duration.ofSeconds(5));
+    	
+    	assertTrue(result.isAllowed());
+    	assertEquals(Duration.ofSeconds(5), time.slept());
+    }
 }

@@ -79,7 +79,7 @@ class DefaultRateLimiterTest {
 
         assertThrows(NullPointerException.class, () -> new DefaultRateLimiter(null, CLOCK));
         assertThrows(NullPointerException.class, () -> new DefaultRateLimiter(limit, null));
-        assertThrows(NullPointerException.class, () -> limiter.tryAcquire(null));
+        assertThrows(NullPointerException.class, () -> limiter.tryAcquire((String) null));
         assertThrows(IllegalArgumentException.class, () -> limiter.tryAcquire(""));
         assertThrows(NullPointerException.class, () -> RateLimitResult.rejected(null));
     }

@@ -1,6 +1,7 @@
 package io.github.seojs0823.permitkit.spring.internal;
 
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.function.Supplier;
 
@@ -14,6 +15,7 @@ import io.github.seojs0823.permitkit.RateLimiter;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.spring.RateLimit;
 import io.github.seojs0823.permitkit.spring.RateLimitExceededException;
+import io.github.seojs0823.permitkit.spring.RateLimitInterruptedException;
 import io.github.seojs0823.permitkit.spring.RateLimitStoreException;
 
 /**
@@ -41,13 +43,12 @@ public final class RateLimitInterceptor implements MethodInterceptor {
 		String policyName = rateLimit.name();
 		RateLimiter limiter = limiters.get().get(policyName);
 		
-		RateLimitResult result;
-		if (rateLimit.key().isEmpty()) {
-			result = limiter.tryAcquire();
-		} else {
-			String key = keyResolver.resolve(rateLimit, method, invocation);
-			result = limiter.tryAcquire(key);
-		}
+		String key = rateLimit.key().isEmpty()
+				? null
+				: keyResolver.resolve(rateLimit, method, invocation);
+		RateLimitResult result = rateLimit.maxWait().isEmpty()
+				? acquire(limiter, key)
+				: acquireWithin(limiter, key, rateLimit);
 		
 		if (result.isAllowed()) {
 			return invocation.proceed();
@@ -58,5 +59,25 @@ public final class RateLimitInterceptor implements MethodInterceptor {
 		}
 		
 		throw new RateLimitExceededException(policyName, result.retryAfter());
+	}
+	
+	/**
+	 * @param key 요청 키. 키 없는 요청이면 {@code null}
+	 */
+	private static RateLimitResult acquire(RateLimiter limiter, String key) {
+		return key == null ? limiter.tryAcquire() : limiter.tryAcquire(key);
+	}
+	
+	/**
+	 * @param key 요청 키. 키 없는 요청이면 {@code null}
+	 */
+	private static RateLimitResult acquireWithin(RateLimiter limiter, String key, RateLimit rateLimit) {
+		Duration maxWait = PeriodParser.parse(rateLimit.maxWait());
+		try {
+			return key == null ? limiter.tryAcquire(maxWait) : limiter.tryAcquire(key, maxWait);
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new RateLimitInterruptedException(rateLimit.name(), e);
+		}
 	}
 }

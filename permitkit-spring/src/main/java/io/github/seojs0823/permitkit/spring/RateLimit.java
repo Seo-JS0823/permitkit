@@ -5,7 +5,6 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
-import java.util.List;
 
 import io.github.seojs0823.permitkit.RateLimitType;
 
@@ -51,4 +50,12 @@ public @interface RateLimit {
 	 * <p>{@link #permits()}, {@link #period()}와 함께 적을 수 없다.
 	 */
 	Limit[] limits() default {};
+	
+	/**
+	 * 한도를 넘었을 때 기다릴 수 있는 최대 시간. {@code "500ms"}, {@code "2s"}처럼 쓴다.
+	 * 
+	 * <p>지정하지 않으면 기다리지 않고 바로 거부한다. 기다리는 동안 요청을 처리하는 스레드를
+	 * 차단한다.
+	 */
+	String maxWait() default "";
 }

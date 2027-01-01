@@ -103,6 +103,8 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		methods.forEach((method, rateLimit) -> {
 			usages.putIfAbsent(rateLimit.name(), method);
 			
+			checkMaxWait(method, rateLimit);
+			
 			if (configured.containsKey(rateLimit.name())) {
 				log.info("permitkit.policies." + rateLimit.name() + " is applied to @RateLimit on " + describe(method));
 				return;
@@ -144,6 +146,19 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 				log.warn("permitkit.policies." + name + " is not used by any @RateLimit, used names: "
 						+ usages.keySet());
 			}
+		}
+	}
+	
+	/** 기다릴 시간을 잘못 적었으면 시작을 멈춘다. */
+	private static void checkMaxWait(Method method, RateLimit rateLimit) {
+		if (rateLimit.maxWait().isEmpty()) {
+			return;
+		}
+		try {
+			PeriodParser.parse(rateLimit.maxWait());
+		} catch (IllegalArgumentException e) {
+			throw new RateLimitConfigurationException(
+					"invalid maxWait on " + describe(method) + ": " + e.getMessage(), e);
 		}
 	}
 	

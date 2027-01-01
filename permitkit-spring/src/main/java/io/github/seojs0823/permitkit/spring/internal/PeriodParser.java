@@ -20,7 +20,7 @@ final class PeriodParser {
 		Matcher matcher = FORMAT.matcher(text);
 		
 		if (!matcher.matches()) {
-			throw new IllegalArgumentException("period must be a number and a unit (ms, s, m, h, d): " + text);
+			throw new IllegalArgumentException("duration must be a number and a unit (ms, s, m, h, d): " + text);
 		}
 		
 		long amount = Long.parseLong(matcher.group(1));
