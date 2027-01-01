@@ -87,6 +87,7 @@ class RateLimitersTest {
         assertThrows(NullPointerException.class, () -> limiters.get(null));
         assertThrows(NullPointerException.class, () -> RateLimiters.builder().policy(null));
         assertThrows(NullPointerException.class, () -> RateLimiters.builder().clock(null));
+        assertThrows(IllegalArgumentException.class, () -> RateLimiters.builder().keyPrefix(""));
         assertThrows(NullPointerException.class, () -> RateLimitPolicy.of(null, ONE_PER_MINUTE));
         assertThrows(NullPointerException.class, () -> RateLimitPolicy.of("post", (Limit) null));
         assertThrows(IllegalArgumentException.class, () -> RateLimitPolicy.of(" ", ONE_PER_MINUTE));

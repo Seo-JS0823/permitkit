@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
 import io.github.seojs0823.permitkit.RateLimitListener;
@@ -47,15 +48,20 @@ public final class PermitKitAutoConfiguration {
 	@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 	static RateLimitRegistry rateLimitRegistry(ConfigurableListableBeanFactory beanFactory,
 			ObjectProvider<RateLimitStore> stores, ObjectProvider<RateLimitListener> listeners,
-			PermitKitProperties properties) {
+			PermitKitProperties properties, Environment environment) {
 		RateLimiters.Builder builder = RateLimiters.builder();
+		builder.keyPrefix(properties.keyPrefix());
 		RateLimitStore store = stores.getIfAvailable();
 		if (store != null) {
 			builder.store(store);
 		}
-		else if (store == null && properties.store() == StoreType.REDIS) {
+		else if (properties.store() == StoreType.REDIS) {
 			throw new RateLimitConfigurationException(
 					"permitkit.store=redis requires the permitkit-redis module", null);
+		}
+		else if ("".equals(environment.getProperty("permitkit.store"))) {
+			throw new RateLimitConfigurationException(
+					"permitkit.store must be memory or redis", null);
 		}
 		
 		listeners.orderedStream().forEach(listener -> {
