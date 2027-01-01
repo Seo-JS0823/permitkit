@@ -8,21 +8,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import io.github.seojs0823.permitkit.Limit;
+import io.github.seojs0823.permitkit.RateLimitPolicy;
+import io.github.seojs0823.permitkit.RateLimitResult;
 import io.github.seojs0823.permitkit.RateLimitStore;
+import io.github.seojs0823.permitkit.RateLimiter;
+import io.github.seojs0823.permitkit.RateLimiters;
 
 /**
  * {@link RateLimitStore} 구현체가 저장소 계약을 준수하는지 검증하는 추상 테스트.
  * 
  * <p>조건부 저장, 키의 분리, 만료, 배열의 방어적 복사, 동시 저장 시의 원자성을 검증한다.
+ * 또한 네 알고리즘의 한도를 실제로 걸어, 이 저장소로 한도가 지켜지는지 검증한다.
  * 저장소를 직접 구현했다면 이 클래스를 상속하고 {@link #store()}와
  * {@link #pass(Duration)}를 구현하여 같은 검증을 실행할 수 있다.
  * 
@@ -55,6 +66,20 @@ public abstract class RateLimitStoreContract {
 	 * @throws InterruptedException 기다리는 동안 인터럽트된 경우
 	 */
 	protected abstract void pass(Duration duration) throws InterruptedException;
+	
+	static Stream<Arguments> limitsAndAllowed() {
+		Duration hour = Duration.ofHours(1);
+		return Stream.of(
+				Arguments.of(List.of(Limit.fixedWindow(50, hour)), 50),
+				Arguments.of(List.of(Limit.tokenBucket(50, hour, 20)), 20),
+				Arguments.of(List.of(Limit.slidingWindowLog(50, hour)), 50),
+				// 리키 버킷은 간격을 지키므로 한꺼번에는 하나만 허용한다.
+				Arguments.of(List.of(Limit.leakyBucket(50, hour)), 1),
+				// 함께 걸면 가장 작은 한도까지만 허용한다.
+				Arguments.of(List.of(
+						Limit.fixedWindow(50, hour),
+						Limit.slidingWindowLog(30, hour)), 30));
+	}
 	
 	@Test
 	@DisplayName("저장한 적 없는 키는 state가 null이다")
@@ -159,5 +184,84 @@ public abstract class RateLimitStoreContract {
             () -> store().compareAndSet(key, null, A, null));
     assertThrows(IllegalArgumentException.class,
             () -> store().compareAndSet(key, null, A, Duration.ZERO));
+	}
+	
+	@ParameterizedTest(name = "{index}번째 한도")
+	@MethodSource("limitsAndAllowed")
+	@DisplayName("알고리즘마다 정해진 횟수만 허용한다")
+	void allowsExactlyLimit(List<Limit> limits, int expected) {
+		assertEquals(expected, countAllowed(limiter(limits), 60));
+	}
+
+	static Stream<Limit> shortLimits() {
+		Duration period = Duration.ofMillis(500);
+		return Stream.of(
+				Limit.fixedWindow(1, period),
+				Limit.tokenBucket(1, period),
+				Limit.slidingWindowLog(1, period),
+				Limit.leakyBucket(1, period));
+	}
+
+	@ParameterizedTest(name = "{index}번째 한도")
+	@MethodSource("shortLimits")
+	@DisplayName("알려 준 시간만큼 기다리면 다시 허용한다")
+	void allowsAgainAfterRetryAfter(Limit limit) throws InterruptedException {
+		RateLimiter limiter = limiter(List.of(limit));
+		assertTrue(limiter.tryAcquire(key).isAllowed());
+
+		RateLimitResult rejected = limiter.tryAcquire(key);
+		assertEquals(RateLimitResult.Outcome.REJECTED, rejected.outcome());
+
+		pass(rejected.retryAfter());
+		assertTrue(limiter.tryAcquire(key).isAllowed());
+	}
+
+	@Test
+	@DisplayName("동시에 요청해도 한도를 정확히 지킨다")
+	void keepsLimitUnderConcurrency() throws Exception {
+		RateLimiter limiter = limiter(List.of(Limit.fixedWindow(50, Duration.ofHours(1))));
+		AtomicInteger allowed = new AtomicInteger();
+
+		try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+			for (int i = 0; i < 8; i++) {
+				pool.submit(() -> allowed.addAndGet(countAllowed(limiter, 10)));
+			}
+		}
+
+		// 동시에 몰리면 충돌로 판정하지 못한 요청이 있을 수 있다. 남은 한도를 마저 써서 합계를 본다.
+		allowed.addAndGet(countAllowed(limiter, 60));
+		assertEquals(50, allowed.get());
+	}
+	
+	@Test
+	@DisplayName("값을 바꾸면 유효 시간도 새로 시작한다")
+	void renewsTimeToLive() throws InterruptedException {
+		assertTrue(store().compareAndSet(key, null, A, SHORT_TTL));
+		assertTrue(store().compareAndSet(key, A, B, TTL));
+
+		pass(SHORT_TTL);
+
+		assertArrayEquals(B, store().read(key).state());
+	}
+
+	/** 쉬지 않고 불러 허용된 횟수를 센다. */
+	private int countAllowed(RateLimiter limiter, int requests) {
+		int allowed = 0;
+		for (int i = 0; i < requests; i++) {
+			if (limiter.tryAcquire(key).isAllowed()) {
+				allowed++;
+			}
+		}
+		return allowed;
+	}
+
+	/** 검증할 저장소로 한도를 적용한다. 느린 저장소도 검증할 수 있게 넉넉히 기다린다. */
+	private RateLimiter limiter(List<Limit> limits) {
+		return RateLimiters.builder()
+				.policy(new RateLimitPolicy("contract", limits))
+				.store(store())
+				.storeTimeout(Duration.ofSeconds(10))
+				.build()
+				.get("contract");
 	}
 }
