@@ -11,6 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
@@ -22,6 +23,7 @@ import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.redis.RedisRateLimitStore;
 import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
+import io.github.seojs0823.permitkit.spring.boot.PermitKitProperties.StoreType;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitAdvisor;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitExceptionHandler;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitRegistry;
@@ -36,14 +38,26 @@ import io.lettuce.core.RedisClient;
 @AutoConfiguration(
 		afterName = "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration")
 @ConditionalOnBooleanProperty(name = "permitkit.enabled", matchIfMissing = true)
+@EnableConfigurationProperties({
+	PermitKitProperties.class
+})
 public final class PermitKitAutoConfiguration {
 
 	@Bean
 	@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 	static RateLimitRegistry rateLimitRegistry(ConfigurableListableBeanFactory beanFactory,
-			ObjectProvider<RateLimitStore> store, ObjectProvider<RateLimitListener> listeners) {
+			ObjectProvider<RateLimitStore> stores, ObjectProvider<RateLimitListener> listeners,
+			PermitKitProperties properties) {
 		RateLimiters.Builder builder = RateLimiters.builder();
-		store.ifAvailable(builder::store);
+		RateLimitStore store = stores.getIfAvailable();
+		if (store != null) {
+			builder.store(store);
+		}
+		else if (store == null && properties.store() == StoreType.REDIS) {
+			throw new RateLimitConfigurationException(
+					"permitkit.store=redis requires the permitkit-redis module", null);
+		}
+		
 		listeners.orderedStream().forEach(listener -> {
 			builder.listener(listener);
 		});
