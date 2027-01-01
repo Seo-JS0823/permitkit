@@ -46,10 +46,53 @@ class RateLimitPolicyFactoryTest {
         @RateLimit(name = "post", period = "1m")
         void missingPermits() {
         }
+        
+        @RateLimit(name = "post", permits = 60, period = "1m", burst = 10)
+        void burst() {
+        }
+
+        @RateLimit(name = "post", limits = @io.github.seojs0823.permitkit.spring.Limit(
+                permits = 60, period = "1m", burst = 10))
+        void burstInLimits() {
+        }
+
+        @RateLimit(name = "post", permits = 60, period = "1m", type = RateLimitType.FIXED_WINDOW, burst = 10)
+        void burstWithFixedWindow() {
+        }
+
+        @RateLimit(name = "post", permits = 60, period = "1m", burst = -1)
+        void negativeBurst() {
+        }
+
+        @RateLimit(name = "post", burst = 10, limits = @io.github.seojs0823.permitkit.spring.Limit(
+                permits = 60, period = "1m"))
+        void burstOutsideLimits() {
+        }
     }
 
     private final RateLimitPolicyFactory factory = new RateLimitPolicyFactory();
 
+    @Test
+    @DisplayName("burst에 적은 크기로 토큰 버킷을 만든다")
+    void createsBurst() {
+        RateLimitPolicy expected =
+                RateLimitPolicy.of("post", Limit.tokenBucket(60, Duration.ofMinutes(1), 10));
+
+        assertEquals(expected, create("burst"));
+        assertEquals(expected, create("burstInLimits"));
+    }
+
+    @Test
+    @DisplayName("쓸 수 없는 burst를 적으면 시작하지 않는다")
+    void rejectsInvalidBurst() {
+        RateLimitConfigurationException wrongType =
+                assertThrows(RateLimitConfigurationException.class, () -> create("burstWithFixedWindow"));
+
+        assertTrue(wrongType.getMessage().contains("burst can only be used with TOKEN_BUCKET"));
+        assertThrows(RateLimitConfigurationException.class, () -> create("negativeBurst"));
+        assertThrows(RateLimitConfigurationException.class, () -> create("burstOutsideLimits"));
+    }
+    
     @Test
     @DisplayName("type을 쓰지 않으면 토큰 버킷 정책을 만든다")
     void createsTokenBucketByDefault() {

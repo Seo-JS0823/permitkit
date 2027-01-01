@@ -30,4 +30,11 @@ public @interface Limit {
 	 * 한도를 적용할 알고리즘.
 	 */
 	RateLimitType type() default RateLimitType.TOKEN_BUCKET;
+	
+	/**
+	 * 토큰 버킷이 한꺼번에 허용할 최대 요청 수. 다른 알고리즘에는 적을 수 없다.
+	 * 
+	 * <p>지정하지 않으면 {@link #permits()}와 같다.
+	 */
+	long burst() default 0;
 }

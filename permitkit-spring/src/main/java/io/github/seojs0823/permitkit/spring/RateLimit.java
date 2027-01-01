@@ -48,7 +48,7 @@ public @interface RateLimit {
 	/**
 	 * 함께 적용할 한도 목록. 모두 지켜야 실행한다.
 	 * 
-	 * <p>{@link #permits()}, {@link #period()}와 함께 적을 수 없다.
+	 * <p>{@link #permits()}, {@link #period()}, {@link #burst()}와 함께 적을 수 없다.
 	 */
 	Limit[] limits() default {};
 	
@@ -66,4 +66,11 @@ public @interface RateLimit {
 	 * <p>{@link #key()}와 함께 적을 수 없다.
 	 */
 	String keyGenerator() default "";
+	
+	/**
+	 * 토큰 버킷이 한꺼번에 허용할 최대 요청 수. 다른 알고리즘에는 적을 수 없다.
+	 *
+	 * <p>지정하지 않으면 {@link #permits()}와 같다.
+	 */
+	long burst() default 0;
 }

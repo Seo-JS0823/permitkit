@@ -126,6 +126,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 			
 			if (   rateLimit.permits() == 0 
 					&& rateLimit.period().isEmpty()
+					&& rateLimit.burst() == 0
 					&& rateLimit.limits().length == 0) {
 				
 				// 이름만 적었으면 빌더에 직접 등록한 정책을 사용

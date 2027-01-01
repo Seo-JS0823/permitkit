@@ -154,4 +154,57 @@ class PermitKitPoliciesTest {
                         .rootCause()
                         .hasMessageContaining("permitkit.policies.post.limits[1].period"));
     }
+    
+    @Test
+    @DisplayName("설정 파일에 적은 burst만큼만 한꺼번에 허용한다")
+    void appliesBurst() {
+        app.withPropertyValues(
+                "permitkit.policies.post.permits=5",
+                "permitkit.policies.post.period=1d",
+                "permitkit.policies.post.burst=2").run(context -> {
+            PostService posts = context.getBean(PostService.class);
+
+            posts.create();
+            posts.create();
+            assertThatThrownBy(posts::create).isInstanceOf(RateLimitExceededException.class);
+        });
+    }
+
+    @Test
+    @DisplayName("한도를 여러 개 적을 때도 한도마다 burst를 쓴다")
+    void appliesBurstInLimits() {
+        app.withPropertyValues(
+                "permitkit.policies.post.limits[0].permits=5",
+                "permitkit.policies.post.limits[0].period=1d",
+                "permitkit.policies.post.limits[0].burst=1").run(context -> {
+            PostService posts = context.getBean(PostService.class);
+
+            posts.create();
+            assertThatThrownBy(posts::create).isInstanceOf(RateLimitExceededException.class);
+        });
+    }
+
+    @Test
+    @DisplayName("토큰 버킷이 아닌데 burst를 적으면 시작을 멈춘다")
+    void rejectsBurstWithOtherType() {
+        app.withPropertyValues(
+                "permitkit.policies.post.type=fixed-window",
+                "permitkit.policies.post.permits=5",
+                "permitkit.policies.post.period=1d",
+                "permitkit.policies.post.burst=2")
+                .run(context -> assertThat(context).getFailure()
+                        .hasStackTraceContaining("burst can only be used with TOKEN_BUCKET"));
+    }
+
+    @Test
+    @DisplayName("limits와 burst를 함께 적으면 시작을 멈춘다")
+    void rejectsLimitsWithBurst() {
+        app.withPropertyValues(
+                "permitkit.policies.post.burst=2",
+                "permitkit.policies.post.limits[0].permits=5",
+                "permitkit.policies.post.limits[0].period=1d")
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause()
+                        .hasMessageContaining("not both"));
+    }
 }

@@ -33,6 +33,7 @@ record PermitKitProperties(
 	 * @param type 한도를 적용할 알고리즘
 	 * @param permits 허용할 요청 수
 	 * @param period 허용량을 적용할 기간. 적지 않으면 {@code null}이다.
+	 * @param burst 토큰 버킷의 크기. 적지 않으면 0이며 허용량과 같다.
 	 * @param onStoreFailure 이 정책에만 적용할 저장소 장애 처리 방법. 적지 않으면
 	 *                       {@code null}이며 전체 설정을 따른다.
 	 * @param limits 함께 적용할 한도 목록. 적지 않으면 비어 있다.
@@ -41,6 +42,7 @@ record PermitKitProperties(
 			@DefaultValue("token-bucket") RateLimitType type,
 			long permits,
 			Duration period,
+			long burst,
 			OnStoreFailure onStoreFailure,
 			@DefaultValue List<LimitProperties> limits) {
 	}
@@ -51,11 +53,13 @@ record PermitKitProperties(
 	 * @param type 한도를 적용할 알고리즘
 	 * @param permits 허용할 요청 수
 	 * @param period 허용량을 적용할 기간. 적지 않으면 {@code null}이다.
+	 * @param burst 토큰 버킷의 크기. 적지 않으면 0이며 허용량과 같다.
 	 */
 	record LimitProperties(
 			@DefaultValue("token-bucket") RateLimitType type,
 			long permits,
-			Duration period) {
+			Duration period,
+			long burst) {
 	}
 	
 	/**

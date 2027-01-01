@@ -126,6 +126,14 @@ class RateLimitRegistryTest {
     				return "created by " + userId;
     		}
     }
+    
+    static class BurstOnlyService {
+    		
+    		@RateLimit(name = "post", burst = 10)
+    		public String create() {
+    				return "created";
+    		}
+    }
 
     /** 초기화하는 도중에 제한된 메서드를 부른다. */
     static class EagerCaller implements InitializingBean {
@@ -170,6 +178,15 @@ class RateLimitRegistryTest {
         PostService postService() {
             return new PostService();
         }
+    }
+    
+    @Test
+    @DisplayName("burst만 적으면 이름만 적은 것으로 보지 않고 시작을 멈춘다")
+    void rejectesBurstOnly() {
+    		RateLimitConfigurationException e = assertThrows(RateLimitConfigurationException.class,
+    				() -> start(BurstOnlyService.class));
+    		
+    		assertTrue(e.getMessage().contains("invalid @RateLimit on BurstOnlyService.create"));
     }
     
     @Test

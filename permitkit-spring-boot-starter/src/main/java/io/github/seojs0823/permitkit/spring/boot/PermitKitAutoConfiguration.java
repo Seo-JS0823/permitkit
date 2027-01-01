@@ -105,30 +105,33 @@ public final class PermitKitAutoConfiguration {
 	private static RateLimitPolicy createPolicy(String name, PolicyProperties policy) {
 		String path = "permitkit.policies." + name;
 		if (policy.limits().isEmpty()) {
-			return RateLimitPolicy.of(name, createLimit(path, policy.type(), policy.permits(), policy.period()));
+			return RateLimitPolicy.of(name,
+					createLimit(path, policy.type(), policy.permits(), policy.period(), policy.burst()));
 		}
 		
-		if (policy.permits() != 0 || policy.period() != null) {
+		if (   policy.permits() != 0
+				|| policy.period() != null
+				|| policy.burst() != 0) {
 			throw new RateLimitConfigurationException(
-					path + " must use either limits or permits and period, not both", null);
+					path + " must use either limits or permits and period (with burst), not both", null);
 		}
 		
 		List<Limit> limits = new ArrayList<>();
 		for (int i = 0; i < policy.limits().size(); i++) {
 			LimitProperties limit = policy.limits().get(i);
 			String limitPath = path + ".limits[" + i + "]";
-			limits.add(createLimit(limitPath, limit.type(), limit.permits(), limit.period()));
+			limits.add(createLimit(limitPath, limit.type(), limit.permits(), limit.period(), limit.burst()));
 		}
 		return new RateLimitPolicy(name, limits);
 	}
 	
 	/** 설정값을 한도로 바꾼다. 잘못되었으면 어느 설정인지 알린다. */
-	private static Limit createLimit(String path, RateLimitType type, long permits, Duration period) {
+	private static Limit createLimit(String path, RateLimitType type, long permits, Duration period, long burst) {
 		if (period == null) {
 			throw new RateLimitConfigurationException(path + ".period is required", null);
 		}
 		try {
-			return RateLimitPolicyFactory.createLimit(type, permits, period);
+			return RateLimitPolicyFactory.createLimit(type, permits, period, burst);
 		} catch (IllegalArgumentException e) {
 			throw new RateLimitConfigurationException("invalid " + path + ": " + e.getMessage(), e);
 		}
