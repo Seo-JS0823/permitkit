@@ -26,7 +26,7 @@ public final class RateLimitPolicyFactory {
 		} catch (IllegalArgumentException e) {
 			String location = method.getDeclaringClass().getSimpleName() + "." + method.getName();
 			throw new RateLimitConfigurationException(
-					"invalid @RateLimit on " + location + ":" + e.getMessage(), e);
+					"invalid @RateLimit on " + location + ": " + e.getMessage(), e);
 		}
 	}
 	
@@ -39,11 +39,19 @@ public final class RateLimitPolicyFactory {
 	 * @param period 허용량을 적용할 기간
 	 * @throws IllegalArgumentException 값이 잘못된 경우
 	 */
-	public RateLimitPolicy create(String name, RateLimitType type, long permits, Duration period) {
+	private static RateLimitPolicy create(String name, RateLimitType type, long permits, Duration period) {
 		return RateLimitPolicy.of(name, createLimit(type, permits, period));
 	}
 	
-	private static Limit createLimit(RateLimitType type, long permits, Duration period) {
+	/**
+	 * 알고리즘에 맞는 한도를 만든다.
+	 * 
+	 * @param type 한도를 적용할 알고리즘
+	 * @param permits 허용할 요청 수
+	 * @param period 허용량을 적용할 기간
+	 * @throws IllegalArgumentException 값이 잘못된 경우
+	 */
+	public static Limit createLimit(RateLimitType type, long permits, Duration period) {
 		return switch (type) {
 				case FIXED_WINDOW -> Limit.fixedWindow(permits, period);
 				case LEAKY_BUCKET -> Limit.leakyBucket(permits, period);

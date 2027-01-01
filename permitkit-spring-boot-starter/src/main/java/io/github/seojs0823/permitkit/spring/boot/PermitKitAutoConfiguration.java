@@ -1,6 +1,9 @@
 package io.github.seojs0823.permitkit.spring.boot;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -22,13 +25,16 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
+import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.OnStoreFailure;
 import io.github.seojs0823.permitkit.RateLimitListener;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
 import io.github.seojs0823.permitkit.RateLimitStore;
+import io.github.seojs0823.permitkit.RateLimitType;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.redis.RedisRateLimitStore;
 import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
+import io.github.seojs0823.permitkit.spring.boot.PermitKitProperties.LimitProperties;
 import io.github.seojs0823.permitkit.spring.boot.PermitKitProperties.PolicyProperties;
 import io.github.seojs0823.permitkit.spring.boot.PermitKitProperties.StoreType;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitAdvisor;
@@ -90,19 +96,37 @@ public final class PermitKitAutoConfiguration {
 	}
 	
 	/**
-	 * 설정값을 정책으로 바꾼다. 잘못되었으면 어느 정책인지 알린다.
+	 * 설정값을 정책으로 바꾼다. 한도를 하나만 적었으면 그 하나로 만든다.
 	 */
 	private static RateLimitPolicy createPolicy(String name, PolicyProperties policy) {
-		if (policy.period() == null) {
-			throw new RateLimitConfigurationException(
-					"permitkit.policies." + name + ".period is required", null);
+		String path = "permitkit.policies." + name;
+		if (policy.limits().isEmpty()) {
+			return RateLimitPolicy.of(name, createLimit(path, policy.type(), policy.permits(), policy.period()));
 		}
 		
-		try {
-			return new RateLimitPolicyFactory().create(name, policy.type(), policy.permits(), policy.period());
-		} catch (IllegalArgumentException e) {
+		if (policy.permits() != 0 || policy.period() != null) {
 			throw new RateLimitConfigurationException(
-					"invalid permitkit.policies." + name + ": " + e.getMessage(), e);
+					path + " must use either limits or permits and period, not both", null);
+		}
+		
+		List<Limit> limits = new ArrayList<>();
+		for (int i = 0; i < policy.limits().size(); i++) {
+			LimitProperties limit = policy.limits().get(i);
+			String limitPath = path + ".limits[" + i + "]";
+			limits.add(createLimit(limitPath, limit.type(), limit.permits(), limit.period()));
+		}
+		return new RateLimitPolicy(name, limits);
+	}
+	
+	/** 설정값을 한도로 바꾼다. 잘못되었으면 어느 설정인지 알린다. */
+	private static Limit createLimit(String path, RateLimitType type, long permits, Duration period) {
+		if (period == null) {
+			throw new RateLimitConfigurationException(path + ".period is required", null);
+		}
+		try {
+			return RateLimitPolicyFactory.createLimit(type, permits, period);
+		} catch (IllegalArgumentException e) {
+			throw new RateLimitConfigurationException("invalid " + path + ": " + e.getMessage(), e);
 		}
 	}
 	

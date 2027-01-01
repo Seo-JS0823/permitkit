@@ -1,6 +1,7 @@
 package io.github.seojs0823.permitkit.spring.boot;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -32,14 +33,29 @@ record PermitKitProperties(
 	 * @param type 한도를 적용할 알고리즘
 	 * @param permits 허용할 요청 수
 	 * @param period 허용량을 적용할 기간. 적지 않으면 {@code null}이다.
-	 * @param onStoreFailure 이정책에만 적용할 저장소 장애 처리 방법. 적지 않으면
+	 * @param onStoreFailure 이 정책에만 적용할 저장소 장애 처리 방법. 적지 않으면
 	 *                       {@code null}이며 전체 설정을 따른다.
+	 * @param limits 함께 적용할 한도 목록. 적지 않으면 비어 있다.
 	 */
 	record PolicyProperties(
 			@DefaultValue("token-bucket") RateLimitType type,
 			long permits,
 			Duration period,
-			OnStoreFailure onStoreFailure) {
+			OnStoreFailure onStoreFailure,
+			@DefaultValue List<LimitProperties> limits) {
+	}
+	
+	/**
+	 * 한도 하나의 설정값.
+	 * 
+	 * @param type 한도를 적용할 알고리즘
+	 * @param permits 허용할 요청 수
+	 * @param period 허용량을 적용할 기간. 적지 않으면 {@code null}이다.
+	 */
+	record LimitProperties(
+			@DefaultValue("token-bucket") RateLimitType type,
+			long permits,
+			Duration period) {
 	}
 	
 	/**

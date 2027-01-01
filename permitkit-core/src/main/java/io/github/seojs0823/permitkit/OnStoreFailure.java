@@ -1,7 +1,7 @@
 package io.github.seojs0823.permitkit;
 
 /**
- * 저장소 장애로 한도를 판정하지 못했을 대 요청을 처리하는 방법.
+ * 저장소 장애로 한도를 판정하지 못했을 때 요청을 처리하는 방법.
  * 
  * <p>어느 쪽을 고르더라도 결과의 {@link RateLimitResult#outcome()}은
  * {@link RateLimitResult.Outcome#STORE_FAILURE}이므로, 정상적으로 판정한 결과와 구분할 수 있다.

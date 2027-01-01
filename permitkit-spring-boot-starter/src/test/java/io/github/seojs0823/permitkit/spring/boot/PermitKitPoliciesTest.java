@@ -113,4 +113,45 @@ class PermitKitPoliciesTest {
                 .run(context -> assertThat(context).getFailure()
                         .hasStackTraceContaining("invalid permitkit.policies.post"));
     }
+    
+    @Test
+    @DisplayName("한도를 여러 개 적으면 모두 지켜야 한다")
+    void appliesEveryLimit() {
+        app.withPropertyValues(
+                "permitkit.policies.post.limits[0].permits=5",
+                "permitkit.policies.post.limits[0].period=1h",
+                "permitkit.policies.post.limits[1].type=fixed-window",
+                "permitkit.policies.post.limits[1].permits=2",
+                "permitkit.policies.post.limits[1].period=1d").run(context -> {
+            PostService posts = context.getBean(PostService.class);
+
+            posts.create();
+            posts.create();
+            assertThatThrownBy(posts::create).isInstanceOf(RateLimitExceededException.class);
+        });
+    }
+
+    @Test
+    @DisplayName("limits와 permits를 함께 적으면 시작을 멈춘다")
+    void rejectsLimitsWithPermits() {
+        app.withPropertyValues(
+                "permitkit.policies.post.permits=5",
+                "permitkit.policies.post.limits[0].permits=2",
+                "permitkit.policies.post.limits[0].period=1d")
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause()
+                        .hasMessageContaining("must use either limits or permits and period"));
+    }
+
+    @Test
+    @DisplayName("몇 번째 한도가 잘못되었는지 알려 준다")
+    void tellsWhichLimitIsInvalid() {
+        app.withPropertyValues(
+                "permitkit.policies.post.limits[0].permits=5",
+                "permitkit.policies.post.limits[0].period=1h",
+                "permitkit.policies.post.limits[1].permits=2")
+                .run(context -> assertThat(context).getFailure()
+                        .rootCause()
+                        .hasMessageContaining("permitkit.policies.post.limits[1].period"));
+    }
 }
