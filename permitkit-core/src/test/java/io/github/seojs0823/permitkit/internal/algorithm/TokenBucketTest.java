@@ -115,4 +115,50 @@ class TokenBucketTest {
     		
     		assertEquals(new TokenBucketState(1, START), decision.nextState());
     }
+    
+    @Test
+    @DisplayName("한도가 아주 커도 토큰 수를 정확히 계산한다")
+    void calculatesHugeLimit() {
+        // 10억 개를 365일 동안 채운다. 나노초로 곱하면 long의 범위를 넘는다.
+        Duration year = Duration.ofDays(365);
+        TokenBucket huge = new TokenBucket(Limit.tokenBucket(1_000_000_000, year));
+        Instant halfYearLater = START.plus(year.dividedBy(2));
+
+        Decision<TokenBucketState> decision =
+                huge.decide(new TokenBucketState(0, START), halfYearLater);
+
+        assertTrue(decision.allowed());
+        // 절반인 5억 개가 채워지고 1개를 꺼냈다.
+        assertEquals(new TokenBucketState(499_999_999, halfYearLater), decision.nextState());
+        // 빈 버킷이 가득 차는 시각
+        assertEquals(START.plus(year), huge.expiresAt(new TokenBucketState(0, START)));
+    }
+
+    @Test
+    @DisplayName("딱 나누어떨어지지 않으면 토큰이 일찍 채워지지 않게 올림한다")
+    void roundsUp() {
+        // 1초에 3개 = 333,333,333.33…나노초에 1개씩 채워진다.
+        TokenBucket thirds = new TokenBucket(Limit.tokenBucket(3, Duration.ofSeconds(1)));
+        TokenBucketState empty = new TokenBucketState(0, START);
+
+        assertEquals(Duration.ofNanos(333_333_334), thirds.decide(empty, START).retryAfter());
+        assertFalse(thirds.decide(empty, START.plusNanos(333_333_333)).allowed());
+        assertTrue(thirds.decide(empty, START.plusNanos(333_333_334)).allowed());
+    }
+    
+    @Test
+    @DisplayName("기간이 long 나노초의 한계에 닿거나 넘어도 정확히 계산한다")
+    void calculatesVeryLongPeriod() {
+        TokenBucketState empty = new TokenBucketState(0, START);
+
+        // 기간은 long에 딱 들어가지만, 올림하려고 1을 더하면 넘친다.
+        TokenBucket longest = new TokenBucket(Limit.tokenBucket(2, Duration.ofNanos(Long.MAX_VALUE)));
+        assertEquals(Duration.ofNanos(Long.MAX_VALUE / 2 + 1),
+                longest.decide(empty, START).retryAfter());
+
+        // 1,000년은 나노초로 바꾸기만 해도 long에 들어가지 않는다.
+        TokenBucket longer = new TokenBucket(Limit.tokenBucket(2, Duration.ofDays(365_000)));
+        assertEquals(Duration.ofDays(182_499),
+                longer.decide(empty, START.plus(Duration.ofDays(1))).retryAfter());
+    }
 }
