@@ -2,6 +2,7 @@ package io.github.seojs0823.permitkit.redis;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -28,11 +30,14 @@ import io.github.seojs0823.permitkit.RateLimitResult;
 import io.github.seojs0823.permitkit.RateLimiter;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.lettuce.core.RedisClient;
+import io.lettuce.core.RedisCommandExecutionException;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.cluster.SlotHash;
 import io.lettuce.core.codec.ByteArrayCodec;
 import io.lettuce.core.codec.RedisCodec;
 import io.lettuce.core.codec.StringCodec;
+import io.lettuce.core.event.command.CommandListener;
+import io.lettuce.core.event.command.CommandStartedEvent;
 
 /**
  * {@link RedisExecutor}에 대한 테스트. 자바로 만든 알고리즘의 판정을 정답으로 삼아
@@ -205,5 +210,61 @@ class RedisExecutorTest {
     void keepsStatesInSameSlot() {
         assertEquals(SlotHash.getSlot(RedisExecutor.stateKey(key, 0)),
                 SlotHash.getSlot(RedisExecutor.stateKey(key, 1)));
+    }
+    
+    @Test
+    @DisplayName("Redis가 스크립트를 잊었을 때만 전체를 다시 보낸다")
+    void sendsWholeScriptOnlyWhenForgotten() {
+        List<String> commands = new CopyOnWriteArrayList<>();
+        RedisClient recordingClient = RedisClient.create("redis://localhost:6399");
+        recordingClient.addListener(new CommandListener() {
+            @Override
+            public void commandStarted(CommandStartedEvent event) {
+                commands.add(event.getCommand().getType().toString());
+            }
+        });
+
+        try (var recording = recordingClient.connect(RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE))) {
+            RedisExecutor executor = new RedisExecutor(recording);
+            List<Limit> limits = List.of(Limit.fixedWindow(2, ONE_MINUTE));
+            connection.sync().scriptFlush();
+            commands.clear();
+
+            assertTrue(executor.decide(key, limits, now).allowed());
+            assertTrue(executor.decide(key, limits, now).allowed());
+            assertFalse(executor.decide(key, limits, now).allowed());
+
+            assertEquals(List.of("EVALSHA", "EVAL", "EVALSHA", "EVALSHA"), commands);
+        } finally {
+            recordingClient.shutdown();
+        }
+    }
+    
+    @Test
+    @DisplayName("스크립트를 잊은 것이 아닌 오류에는 다시 보내지 않는다")
+    void doesNotResendOnOtherErrors() {
+        List<String> commands = new CopyOnWriteArrayList<>();
+        RedisClient recordingClient = RedisClient.create("redis://localhost:6399");
+        recordingClient.addListener(new CommandListener() {
+            @Override
+            public void commandStarted(CommandStartedEvent event) {
+                commands.add(event.getCommand().getType().toString());
+            }
+        });
+
+        try (var recording = recordingClient.connect(RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE))) {
+            RedisExecutor executor = new RedisExecutor(recording);
+            List<Limit> limits = List.of(Limit.fixedWindow(2, ONE_MINUTE));
+            executor.decide(key, limits, now);
+            // 해시가 있어야 할 자리에 문자열을 넣어, 스크립트가 실행 중에 실패하게 한다.
+            connection.sync().set(RedisExecutor.stateKey(key, 0), new byte[] {1});
+            commands.clear();
+
+            assertThrows(RedisCommandExecutionException.class, () -> executor.decide(key, limits, now));
+
+            assertEquals(List.of("EVALSHA"), commands);
+        } finally {
+            recordingClient.shutdown();
+        }
     }
 }

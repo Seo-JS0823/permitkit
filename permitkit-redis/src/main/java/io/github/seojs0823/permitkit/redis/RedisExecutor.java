@@ -10,8 +10,10 @@ import java.util.Objects;
 
 import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
+import io.lettuce.core.RedisNoScriptException;
 import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
+import io.lettuce.core.api.sync.RedisCommands;
 
 /**
  * 읽기, 판정, 저장을 Redis 안에서 한 번에 실행한다.
@@ -33,8 +35,11 @@ final class RedisExecutor {
 	
 	private final StatefulRedisConnection<String, byte[]> connection;
 	
+	private final String scriptSha;
+	
 	RedisExecutor(StatefulRedisConnection<String, byte[]> connection) {
 		this.connection = Objects.requireNonNull(connection, "connection");
+		this.scriptSha = connection.sync().digest(LuaScripts.DECIDE);
 	}
 	
 	Result decide(String key, List<Limit> limits) {
@@ -65,9 +70,18 @@ final class RedisExecutor {
 			args.add(bytes(Long.toString(limit.burst())));
 		}
 		
-		List<Long> result = connection.sync().eval(
-				LuaScripts.DECIDE, ScriptOutputType.MULTI, keys, args.toArray(new byte[0][]));
+		List<Long> result = runScript(keys, args.toArray(new byte[0][]));
 		return new Result(result.get(0) == 1, Duration.of(result.get(1), ChronoUnit.MICROS));
+	}
+	
+	/** 짧은 이름으로 실행하고, Redis가 스크립트를 모르면 전체를 보낸다. */
+	private List<Long> runScript(String[] keys, byte[][] args) {
+		RedisCommands<String, byte[]> commands = connection.sync();
+		try {
+			return commands.evalsha(scriptSha, ScriptOutputType.MULTI, keys, args);
+		} catch (RedisNoScriptException e) {
+			return commands.eval(LuaScripts.DECIDE, ScriptOutputType.MULTI, keys, args);
+		}
 	}
 	
 	/** 마이크로초로 올림한다. 내림하면 기간이 예정보다 짧아진다. */
