@@ -5,6 +5,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.List;
 
 import io.github.seojs0823.permitkit.RateLimitType;
 
@@ -43,4 +44,11 @@ public @interface RateLimit {
 	
 	/** 한도를 적용할 알고리즘. */
 	RateLimitType type() default RateLimitType.TOKEN_BUCKET;
+	
+	/**
+	 * 함께 적용할 한도 목록. 모두 지켜야 실행한다.
+	 * 
+	 * <p>{@link #permits()}, {@link #period()}와 함께 적을 수 없다.
+	 */
+	Limit[] limits() default {};
 }

@@ -43,6 +43,7 @@ import io.github.seojs0823.permitkit.spring.internal.RateLimitPolicyFactory;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitRegistry;
 import io.lettuce.core.AbstractRedisClient;
 import io.lettuce.core.RedisClient;
+import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * 의존성만 추가해도 {@code @RateLimit}이 동작하도록 필요한 빈을 등록한다.
@@ -50,7 +51,10 @@ import io.lettuce.core.RedisClient;
  * <p>{@code permitkit.enabled=false}이면 아무것도 등록하지 않는다.
  */
 @AutoConfiguration(
-		afterName = "org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration")
+		afterName = {
+				"org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration",
+				"org.springframework.boot.micrometer.metrics.autoconfigure.CompositeMeterRegistryAutoConfiguration"
+})
 @ConditionalOnBooleanProperty(name = "permitkit.enabled", matchIfMissing = true)
 @EnableConfigurationProperties({
 	PermitKitProperties.class
@@ -182,6 +186,18 @@ public final class PermitKitAutoConfiguration {
 			}
 			
 			return new RedisRateLimitStore(client);
+		}
+	}
+	
+	/** Micrometer가 있으면 판정 결과를 지표로 센다. */
+	@Configuration(proxyBeanMethods = false)
+	@ConditionalOnClass(MeterRegistry.class)
+	@ConditionalOnSingleCandidate(MeterRegistry.class)
+	static class MetricsConfiguration {
+		
+		@Bean
+		MicrometerRateLimitListener micrometerRateLimitListener(MeterRegistry meters) {
+			return new MicrometerRateLimitListener(meters);
 		}
 	}
 	

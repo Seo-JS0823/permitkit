@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Lazy;
 
 import io.github.seojs0823.permitkit.RateLimitType;
 import io.github.seojs0823.permitkit.RateLimiters;
+import io.github.seojs0823.permitkit.spring.Limit;
 import io.github.seojs0823.permitkit.spring.RateLimit;
 import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
 import io.github.seojs0823.permitkit.spring.RateLimitExceededException;
@@ -42,6 +43,25 @@ class RateLimitRegistryTest {
 						() -> start(NameOnlyService.class));
 				
 				assertTrue(e.getMessage().contains("NameOnlyService.search"));
+		}
+		
+		static class SearchService {
+				
+				@RateLimit(name = "search", limits = {
+						@Limit(permits = 5, period = "1h"),
+						@Limit(permits = 2, period = "1d", type = RateLimitType.FIXED_WINDOW)
+				})
+				public String search() {
+						return "found";
+				}
+		}
+		
+		static class MixedService {
+				
+				@RateLimit(name = "search", permits = 5, period = "1h", limits = @Limit(permits = 2, period = "1d"))
+				public String search() {
+						return "found";
+				}
 		}
 	
     static class PostService {
@@ -110,6 +130,27 @@ class RateLimitRegistryTest {
         }
     }
 
+    @Test
+    @DisplayName("어노테이션에 적은 여러 한도를 모두 지켜야 한다")
+    void appliesEveryLimit() {
+    		try (var context = start(SearchService.class)) {
+    				SearchService service = context.getBean(SearchService.class);
+    				
+    				service.search();
+    				service.search();
+    				assertThrows(RateLimitExceededException.class, service::search);
+    		}
+    }
+    
+    @Test
+    @DisplayName("limits와 permits를 함께 적으면 시작하지 않는다")
+    void rejectsLimitsWithPermits() {
+    		RateLimitConfigurationException e = assertThrows(RateLimitConfigurationException.class,
+    				() -> start(MixedService.class));
+    		
+    		assertTrue(e.getMessage().contains("not both"));
+    }
+    
     @Test
     @DisplayName("어노테이션에 적은 한도만으로 제한한다")
     void appliesAnnotatedLimit() {

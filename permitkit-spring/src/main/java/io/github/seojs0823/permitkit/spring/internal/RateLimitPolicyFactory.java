@@ -2,6 +2,8 @@ package io.github.seojs0823.permitkit.spring.internal;
 
 import java.lang.reflect.Method;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 import io.github.seojs0823.permitkit.Limit;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
@@ -21,8 +23,23 @@ public final class RateLimitPolicyFactory {
 	 */
 	RateLimitPolicy create(Method method, RateLimit rateLimit) {
 		try {
-			Duration period = PeriodParser.parse(rateLimit.period());
-			return create(rateLimit.name(), rateLimit.type(), rateLimit.permits(), period);
+			if (rateLimit.limits().length == 0) {
+				Duration period = PeriodParser.parse(rateLimit.period());
+				return create(rateLimit.name(), rateLimit.type(), rateLimit.permits(), period);
+			}
+			
+			if (rateLimit.permits() != 0 || !rateLimit.period().isEmpty()) {
+				throw new IllegalArgumentException(
+						"use either limits or permits and period, not both");
+			}
+			
+			List<Limit> limits = new ArrayList<>();
+			for (var limit : rateLimit.limits()) {
+				Duration period = PeriodParser.parse(limit.period());
+				limits.add(createLimit(limit.type(), limit.permits(), period));
+			}
+			
+			return new RateLimitPolicy(rateLimit.name(), limits);
 		} catch (IllegalArgumentException e) {
 			String location = method.getDeclaringClass().getSimpleName() + "." + method.getName();
 			throw new RateLimitConfigurationException(
