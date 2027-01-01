@@ -22,19 +22,22 @@ import io.github.seojs0823.permitkit.RateLimitPolicy;
  * 바꾸면 새 키를 쓰며, 이전 상태는 이어받지 않는다.
  */
 final class StoreKeys {
-
-	private static final String NAMESPACE = "permitkit";
 	
 	private final String prefix;
 	
-	StoreKeys(RateLimitPolicy policy) {
+	/**
+	 * @param keyPrefix 모든 키의 맨 앞에 붙일 접두사
+	 * @param policy 키를 만들 정책
+	 */
+	StoreKeys(String keyPrefix, RateLimitPolicy policy) {
+		Objects.requireNonNull(keyPrefix, "keyPrefix");
 		Objects.requireNonNull(policy, "policy");
 		String name = policy.name();
 		String limits = policy.limits().stream()
 				.map(StoreKeys::describe)
 				.collect(Collectors.joining(","));
 		
-		this.prefix = NAMESPACE + ":" + name.length() + ":" + name + ":" + limits + ":";
+		this.prefix = keyPrefix + ":" + name.length() + ":" + name + ":" + limits + ":";
 	}
 	
 	/**

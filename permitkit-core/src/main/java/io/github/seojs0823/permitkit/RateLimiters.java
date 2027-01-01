@@ -93,6 +93,7 @@ public final class RateLimiters {
 		private RateLimitStore store;
 		private OnStoreFailure onStoreFailure = OnStoreFailure.DENY;
 		private Duration storeTimeout = Duration.ofMillis(100);
+		private String keyPrefix = "permitkit";
 		
 		private Builder() {}
 		
@@ -161,6 +162,26 @@ public final class RateLimiters {
 		 */
 		public Builder store(RateLimitStore store) {
 			this.store = Objects.requireNonNull(store, "store");
+			return this;
+		}
+		
+		/**
+		 * 저장소에 쓰는 모든 키의 맨 앞에 붙일 접두사를 지정한다.
+		 * 
+		 * <p>여러 애플리케이션이 저장소 하나를 함께 쓸 때 서로의 한도가 섞이지 않게 한다.
+		 * 지정하지 않으면 {@code permitkit}이다. 저장소를 지정하지 않았다면 쓰이지 않는다.
+		 * 
+		 * @param keyPrefix 키의 접두사
+		 * @return 이 빌더
+		 * @throws NullPointerException {@code keyPrefix}가 {@code null}인 경우
+		 * @throws IllegalArgumentException {@code keyPrefix}가 비어 있는 경우
+		 */
+		public Builder keyPrefix(String keyPrefix) {
+			Objects.requireNonNull(keyPrefix, "keyPrefix");
+			if (keyPrefix == null || keyPrefix.isBlank()) {
+				throw new IllegalArgumentException("keyPrefix must not be blank");
+			}
+			this.keyPrefix = keyPrefix;
 			return this;
 		}
 		
@@ -237,7 +258,7 @@ public final class RateLimiters {
 		private DefaultRateLimiter createLimiter(RateLimitPolicy policy, StoreCallLimiter callLimiter) {
 			if (store != null) {
 				OnStoreFailure resolved = overrides.getOrDefault(policy.name(), onStoreFailure);
-				return DefaultRateLimiter.withStore(policy, store, resolved, callLimiter, clock);
+				return DefaultRateLimiter.withStore(keyPrefix, policy, store, resolved, callLimiter, clock);
 			}
 			return DefaultRateLimiter.withLimits(policy.limits(), clock);
 		}

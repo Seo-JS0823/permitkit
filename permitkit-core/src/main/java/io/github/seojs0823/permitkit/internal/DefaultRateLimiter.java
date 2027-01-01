@@ -93,10 +93,10 @@ public final class DefaultRateLimiter implements RateLimiter {
 	 * @param clock 저장소가 시각을 제공하지 않을 때와 대기 시간을 잴 때 쓸 시계
 	 * @return 저장소를 사용하는 {@code RateLimiter}
 	 */
-	public static DefaultRateLimiter withStore(
+	public static DefaultRateLimiter withStore(String keyPrefix,
 			RateLimitPolicy policy, RateLimitStore store, OnStoreFailure onStoreFailure,
 			StoreCallLimiter callLimiter, InstantSource clock) {
-		StoreKeys keys = new StoreKeys(policy);
+		StoreKeys keys = new StoreKeys(keyPrefix, policy);
 		DecisionExecutor executor = store instanceof DecidingStore decidingStore
 				? decideInStore(decidingStore, policy.limits())
 				: decideInJava(store, policy.limits(), clock);

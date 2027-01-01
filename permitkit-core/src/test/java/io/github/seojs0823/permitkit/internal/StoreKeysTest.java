@@ -58,6 +58,6 @@ class StoreKeysTest {
     }
 
     private static String keyOf(String key, String name, Limit... limits) {
-        return new StoreKeys(RateLimitPolicy.of(name, limits)).of(key);
+        return new StoreKeys("permitkit", RateLimitPolicy.of(name, limits)).of(key);
     }
 }
