@@ -137,7 +137,9 @@ public final class PermitKitAutoConfiguration {
 	@Bean
 	@Role(BeanDefinition.ROLE_INFRASTRUCTURE)
 	static RateLimitAdvisor rateLimitAdvisor(ObjectProvider<RateLimitRegistry> registry) {
-		return new RateLimitAdvisor(() -> registry.getObject().get());
+		return new RateLimitAdvisor(
+				() -> registry.getObject().get(),
+				beanName -> registry.getObject().keyGenerator(beanName));
 	}
 	
 	/** Spring Boot가 만들어 둔 Redis 연결이 있으면 그 설정을 그대로 사용 */

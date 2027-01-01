@@ -31,7 +31,6 @@ public @interface RateLimit {
 	
 	/**
 	 * {@link #period()} 동안 허용할 요청 수. 정확한 의미는 {@link #type()}에 따라 다르다.
-	 * @return
 	 */
 	long permits() default 0;
 	
@@ -58,4 +57,11 @@ public @interface RateLimit {
 	 * 차단한다.
 	 */
 	String maxWait() default "";
+	
+	/**
+	 * 키를 구할 {@link RateLimitKeyGenerator} 빈의 이름.
+	 * 
+	 * <p>{@link #key()}와 함께 적을 수 없다.
+	 */
+	String keyGenerator() default "";
 }

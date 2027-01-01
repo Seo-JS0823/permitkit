@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.MethodIntrospector;
@@ -19,6 +20,7 @@ import io.github.seojs0823.permitkit.RateLimitPolicy;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.spring.RateLimit;
 import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
+import io.github.seojs0823.permitkit.spring.RateLimitKeyGenerator;
 
 /**
  * 모든 빈의 {@link RateLimit}을 모아 {@link RateLimiters}를 만든다.
@@ -70,6 +72,13 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		return limiters;
 	}
 
+	/**
+	 * @param beanName {@link RateLimit#keyGenerator()}에 적은 빈의 이름
+	 */
+	public RateLimitKeyGenerator keyGenerator(String beanName) {
+		return beanFactory.getBean(beanName, RateLimitKeyGenerator.class);
+	}
+	
 	/** 싱글톤 빈이 모두 만들어진 직후 Spring이 한 번 호출 */
 	@Override
 	public void afterSingletonsInstantiated() {
@@ -104,6 +113,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 			usages.putIfAbsent(rateLimit.name(), method);
 			
 			checkMaxWait(method, rateLimit);
+			checkKeyGenerator(method, rateLimit);
 			
 			if (configured.containsKey(rateLimit.name())) {
 				log.info("permitkit.policies." + rateLimit.name() + " is applied to @RateLimit on " + describe(method));
@@ -159,6 +169,28 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		} catch (IllegalArgumentException e) {
 			throw new RateLimitConfigurationException(
 					"invalid maxWait on " + describe(method) + ": " + e.getMessage(), e);
+		}
+	}
+	
+	private void checkKeyGenerator(Method method, RateLimit rateLimit) {
+		String beanName = rateLimit.keyGenerator();
+		if (beanName.isEmpty()) {
+			return;
+		}
+		if (!rateLimit.key().isEmpty()) {
+			throw new RateLimitConfigurationException(
+					"invalid @RateLimit on " + describe(method) + ": use either key or keyGenerator, not both", null);
+		}
+		try {
+			if (!beanFactory.isTypeMatch(beanName, RateLimitKeyGenerator.class)) {
+				throw new RateLimitConfigurationException(
+						"bean " + beanName + " for @RateLimit on " + describe(method)
+						+ " is not a RateLimitKeyGenerator", null);
+			}
+		} catch (NoSuchBeanDefinitionException e) {
+			throw new RateLimitConfigurationException(
+					"no RateLimitKeyGenerator bean named " + beanName + " for @RateLimit on "
+					+ describe(method), e);
 		}
 	}
 	

@@ -7,7 +7,10 @@ public final class RateLimitKeyException extends RateLimitException {
 
 	private static final long serialVersionUID = 1L;
 	
-	public RateLimitKeyException(String policyName, String expression, Throwable cause) {
-		super("cannot resolve rate limit key for policy: " + policyName + ", expression: " + expression, policyName, cause);
+	/**
+	 * @param source 키를 구하는 방법. {@code "key: #userId"}처럼 적는다.
+	 */
+	public RateLimitKeyException(String policyName, String source, Throwable cause) {
+		super("cannot resolve rate limit key for policy: " + policyName + ", " + source, policyName, cause);
 	}
 }

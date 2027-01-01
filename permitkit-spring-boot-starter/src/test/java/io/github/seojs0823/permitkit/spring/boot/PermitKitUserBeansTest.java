@@ -1,6 +1,7 @@
 package io.github.seojs0823.permitkit.spring.boot;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.List;
@@ -20,6 +21,7 @@ import io.github.seojs0823.permitkit.RateLimitListener;
 import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.RateLimitType;
 import io.github.seojs0823.permitkit.spring.RateLimit;
+import io.github.seojs0823.permitkit.spring.RateLimitKeyGenerator;
 
 /**
  * 사용자가 등록한 빈을 {@link PermitKitAutoConfiguration}이 사용하는지에 대한 테스트.
@@ -112,11 +114,44 @@ class PermitKitUserBeansTest {
             return (policyName, result, waited) -> events.add("first: " + result.outcome());
         }
     }
+    
+    @Configuration
+    static class KeyGeneratorConfig {
+    		
+    		@Bean
+    		CommentService commentService() {
+    				return new CommentService();
+    		}
+    		
+    		@Bean
+    		RateLimitKeyGenerator fixedUser() {
+    				return (method, arguments) -> "userA";
+    		}
+    }
 
+    static class CommentService {
+    		
+    		@RateLimit(name = "comment", keyGenerator = "fixedUser", permits = 5, period = "1m")
+    		public String create() {
+    				return "created";
+    		}
+    }
+    
     private final ApplicationContextRunner app =
             new ApplicationContextRunner().withUserConfiguration(UserApp.class)
             		.withPropertyValues("permitkit.store=memory");
 
+    @Test
+    @DisplayName("사용자가 등록한 키 생성기로 키를 만든다")
+    void usesKeyGenerator() {
+    		app.withUserConfiguration(StoreConfig.class, KeyGeneratorConfig.class).run(context -> {
+    				context.getBean(CommentService.class).create();
+    				
+    				assertThat(context.getBean(RecordingStore.class).savedKeys)
+    						.singleElement().asString().endsWith(":userA");
+    		});
+    }
+    
     @Test
     @DisplayName("사용자가 등록한 저장소를 사용한다")
     void usesUserStore() {

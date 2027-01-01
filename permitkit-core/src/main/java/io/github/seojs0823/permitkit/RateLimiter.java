@@ -80,7 +80,7 @@ public interface RateLimiter {
 	RateLimitResult tryAcquire(String key, Duration maxWait) throws InterruptedException;
 	
 	/**
-	 * 모든 호출자가 공유하는 하나의 한도로 요청을 판정하고, 거부되면 최대 {@code maxWiat}까지
+	 * 모든 호출자가 공유하는 하나의 한도로 요청을 판정하고, 거부되면 최대 {@code maxWait}까지
 	 * 기다리며 다시 시도한다.
 	 * 
 	 * <p>기다리는 방식은 {@link #tryAcquire(String, Duration)}과 같다.

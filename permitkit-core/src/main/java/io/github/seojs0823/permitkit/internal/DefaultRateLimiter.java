@@ -32,7 +32,7 @@ public final class DefaultRateLimiter implements RateLimiter {
 	private static final String SHARED_KEY = "";
 	
 	/**
-	 * 요청 하나를 저장소에서 판정할 대 시도할 최대 횟수.
+	 * 요청 하나를 저장소에서 판정할 때 시도할 최대 횟수.
 	 */
 	private static final int MAX_ATTEMPTS = 10;
 	

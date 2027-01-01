@@ -38,11 +38,11 @@ final class RateLimitKeyResolver {
 		try {
 			value = expression.getValue(context);
 		} catch (EvaluationException e) {
-			throw new RateLimitKeyException(rateLimit.name(), rateLimit.key(), e);
+			throw new RateLimitKeyException(rateLimit.name(), "key: " + rateLimit.key(), e);
 		}
 		
 		if (value == null || value.toString().isEmpty()) {
-			throw new RateLimitKeyException(rateLimit.name(), rateLimit.key(), null);
+			throw new RateLimitKeyException(rateLimit.name(), "key: " + rateLimit.key(), null);
 		}
 		
 		return value.toString();
