@@ -51,6 +51,8 @@ public final class PermitKitAutoConfiguration {
 			PermitKitProperties properties, Environment environment) {
 		RateLimiters.Builder builder = RateLimiters.builder();
 		builder.keyPrefix(properties.keyPrefix());
+		builder.storeTimeout(properties.storeTimeout());
+		builder.onStoreFailure(properties.onStoreFailure());
 		RateLimitStore store = stores.getIfAvailable();
 		if (store != null) {
 			builder.store(store);
