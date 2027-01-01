@@ -75,12 +75,12 @@ public final class StoreCallLimiter {
 		try {
 			return task.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
 		} catch (InterruptedException e) {
-			task.cancel(true);
+			task.cancel(false);
 			// 인터럽트를 삼키지 않고, 호출한 쪽이 알 수 있게 되돌려 놓는다.
 			Thread.currentThread().interrupt();
 			throw new StoreFailureException("interrupted while waiting for store", e);
 		} catch (TimeoutException e) {
-			task.cancel(true);
+			task.cancel(false);
 			throw new StoreFailureException("store did not respond within " + timeout, e);
 		} catch (ExecutionException e) {
 			// 가상 스레드에서 난 예외는 포장되어 오므로 원래 예외를 꺼낸다.

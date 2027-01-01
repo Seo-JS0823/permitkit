@@ -15,6 +15,8 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.core.MethodIntrospector;
 import org.springframework.core.MethodIntrospector.MetadataLookup;
+import org.springframework.core.ReactiveAdapter;
+import org.springframework.core.ReactiveAdapterRegistry;
 
 import io.github.seojs0823.permitkit.OnStoreFailure;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
@@ -115,6 +117,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 			usages.putIfAbsent(rateLimit.name(), method);
 			
 			checkProxyable(method);
+			checkNotReactive(method);
 			checkMaxWait(method, rateLimit);
 			checkKeyGenerator(method, rateLimit);
 			checkKey(method, rateLimit);
@@ -172,6 +175,16 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 			throw new RateLimitConfigurationException(
 					"@RateLimit cannot be applied to private, static or final method: "
 					+ describe(method), null);
+		}
+	}
+	
+	/** {@code Mono}처럼 나중에 실행되는 값을 돌려주면 횟수를 셀 수 없으므로 시작을 멈춘다. */
+	private static void checkNotReactive(Method method) {
+		ReactiveAdapter adapter = ReactiveAdapterRegistry.getSharedInstance().getAdapter(method.getReturnType());
+		if (adapter != null && adapter.getDescriptor().isDeferred()) {
+			throw new RateLimitConfigurationException(
+					"@RateLimit does not support reactive return type " +
+					method.getReturnType().getSimpleName() + ": " + describe(method), null);
 		}
 	}
 	

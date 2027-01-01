@@ -156,6 +156,37 @@ class StoreCallLimiterTest {
                     result.failureCause().orElseThrow().getMessage());
         });
     }
+    
+    @Test
+    @DisplayName("기다리기를 그만두어도 저장소의 일이 끝날 때까지 자리를 지킨다")
+    void keepsSlotUntilStoreFinishes() {
+        StoreCallLimiter limiter = new StoreCallLimiter(SHORT, 1);
+
+        assertTimeoutPreemptively(GIVE_UP, () -> {
+            assertThrows(StoreFailureException.class, () -> limiter.call(this::waitForStore));
+            assertThrows(StoreFailureException.class, () -> callWhenFree(limiter, () -> "ok"));
+        });
+    }
+    
+    @Test
+    @DisplayName("기다리다 인터럽트되어도 저장소의 일이 끝날 때까지 자리를 지킨다")
+    void keepsSlotAfterInterrupt() {
+        StoreCallLimiter limiter = new StoreCallLimiter(LONG, 1);
+        Thread caller = Thread.currentThread();
+
+        try {
+            assertThrows(StoreFailureException.class, () -> limiter.call(() -> {
+                // 저장소의 일이 시작된 뒤에 호출한 스레드를 인터럽트한다.
+                caller.interrupt();
+                return waitForStore();
+            }));
+        } finally {
+            // 아래의 확인과 다음 테스트에 영향을 주지 않도록 지운다.
+            assertTrue(Thread.interrupted());
+        }
+
+        assertThrows(StoreFailureException.class, () -> callWhenFree(limiter, () -> "ok"));
+    }
 
     /**
      * 앞의 호출이 자리를 돌려줄 때까지 잠깐 기다렸다가 부른다.
@@ -177,6 +208,18 @@ class StoreCallLimiterTest {
             } catch (InterruptedException e) {
                 // 인터럽트에 반응하지 않는 저장소를 흉내 낸다.
             }
+        }
+    }
+    
+    /**
+     * Redis 클라이언트처럼, 인터럽트되면 보낸 명령을 남겨 둔 채 바로 돌아온다.
+     */
+    private String waitForStore() {
+        try {
+            recovered.await();
+            return "late";
+        } catch (InterruptedException e) {
+            throw new IllegalStateException("interrupted", e);
         }
     }
 

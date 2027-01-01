@@ -110,7 +110,7 @@ public final class Limit {
 		}
 		if (burst > MAX_TOKEN_BUCKET_PERMITS) {
 			throw new IllegalArgumentException(
-					"busrt must be at most " + MAX_TOKEN_BUCKET_PERMITS + ": " + burst);
+					"burst must be at most " + MAX_TOKEN_BUCKET_PERMITS + ": " + burst);
 		}
 		return new Limit(RateLimitType.TOKEN_BUCKET, permits, period, burst);
 	}
