@@ -118,6 +118,14 @@ class RateLimitRegistryTest {
     				return "created";
     		}
     }
+    
+    static class WrongKeyService {
+    		
+    		@RateLimit(name = "post", key = "#usrId", permits = 1, period = "1m")
+    		public String create(String userId) {
+    				return "created by " + userId;
+    		}
+    }
 
     /** 초기화하는 도중에 제한된 메서드를 부른다. */
     static class EagerCaller implements InitializingBean {
@@ -162,6 +170,15 @@ class RateLimitRegistryTest {
         PostService postService() {
             return new PostService();
         }
+    }
+    
+    @Test
+    @DisplayName("키에 없는 매개변수를 적으면 시작하지 않는다")
+    void rejectsInvalidKey() {
+    		RateLimitConfigurationException e = assertThrows(RateLimitConfigurationException.class,
+    				() -> start(WrongKeyService.class));
+    		
+    		assertTrue(e.getMessage().contains("invalid key on WrongKeyService.create"));
     }
     
     @ParameterizedTest

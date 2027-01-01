@@ -37,6 +37,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 	private final RateLimitPolicyFactory policyFactory = new RateLimitPolicyFactory();
 	private final Map<String, RateLimitPolicy> configured;
 	private final Map<String, OnStoreFailure> onStoreFailures;
+	private final RateLimitKeyResolver keyResolver = new RateLimitKeyResolver();
 	
 	private volatile RateLimiters limiters;
 	
@@ -116,6 +117,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 			checkProxyable(method);
 			checkMaxWait(method, rateLimit);
 			checkKeyGenerator(method, rateLimit);
+			checkKey(method, rateLimit);
 			
 			if (configured.containsKey(rateLimit.name())) {
 				log.info("permitkit.policies." + rateLimit.name() + " is applied to @RateLimit on " + describe(method));
@@ -204,6 +206,18 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 			throw new RateLimitConfigurationException(
 					"no RateLimitKeyGenerator bean named " + beanName + " for @RateLimit on "
 					+ describe(method), e);
+		}
+	}
+	
+	private void checkKey(Method method, RateLimit rateLimit) {
+		if (rateLimit.key().isEmpty()) {
+			return;
+		}
+		try {
+			keyResolver.validate(rateLimit.key(), method);
+		} catch (IllegalArgumentException e) {
+			throw new RateLimitConfigurationException(
+					"invalid key on " + describe(method) + ": " + e.getMessage(), e);
 		}
 	}
 	
