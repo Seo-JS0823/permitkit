@@ -1,5 +1,8 @@
 package io.github.seojs0823.permitkit.spring.boot;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -20,13 +23,16 @@ import org.springframework.core.env.Environment;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
 import io.github.seojs0823.permitkit.RateLimitListener;
+import io.github.seojs0823.permitkit.RateLimitPolicy;
 import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.RateLimiters;
 import io.github.seojs0823.permitkit.redis.RedisRateLimitStore;
 import io.github.seojs0823.permitkit.spring.RateLimitConfigurationException;
+import io.github.seojs0823.permitkit.spring.boot.PermitKitProperties.PolicyProperties;
 import io.github.seojs0823.permitkit.spring.boot.PermitKitProperties.StoreType;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitAdvisor;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitExceptionHandler;
+import io.github.seojs0823.permitkit.spring.internal.RateLimitPolicyFactory;
 import io.github.seojs0823.permitkit.spring.internal.RateLimitRegistry;
 import io.lettuce.core.AbstractRedisClient;
 import io.lettuce.core.RedisClient;
@@ -69,7 +75,29 @@ public final class PermitKitAutoConfiguration {
 		listeners.orderedStream().forEach(listener -> {
 			builder.listener(listener);
 		});
-		return new RateLimitRegistry(beanFactory, builder);
+		
+		Map<String, RateLimitPolicy> configured = new HashMap<>();
+		properties.policies().forEach((name, policy) -> {
+			configured.put(name, createPolicy(name, policy));
+		});
+		return new RateLimitRegistry(beanFactory, builder, configured);
+	}
+	
+	/**
+	 * 설정값을 정책으로 바꾼다. 잘못되었으면 어느 정책인지 알린다.
+	 */
+	private static RateLimitPolicy createPolicy(String name, PolicyProperties policy) {
+		if (policy.period() == null) {
+			throw new RateLimitConfigurationException(
+					"permitkit.policies." + name + ".period is required", null);
+		}
+		
+		try {
+			return new RateLimitPolicyFactory().create(name, policy.type(), policy.permits(), policy.period());
+		} catch (IllegalArgumentException e) {
+			throw new RateLimitConfigurationException(
+					"invalid permitkit.policies." + name + ": " + e.getMessage(), e);
+		}
 	}
 	
 	@Bean
