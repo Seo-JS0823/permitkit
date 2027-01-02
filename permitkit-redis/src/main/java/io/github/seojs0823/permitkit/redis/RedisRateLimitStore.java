@@ -6,16 +6,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
-import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.Limit;
+import io.github.seojs0823.permitkit.RateLimitStore;
 import io.github.seojs0823.permitkit.internal.DecidingStore;
 import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.ScriptOutputType;
-import io.lettuce.core.api.StatefulRedisConnection;
-import io.lettuce.core.codec.ByteArrayCodec;
-import io.lettuce.core.codec.RedisCodec;
-import io.lettuce.core.codec.StringCodec;
 
 /**
  * Redis에 상태를 보관하는 {@link RateLimitStore} 구현체.
@@ -28,7 +24,8 @@ import io.lettuce.core.codec.StringCodec;
  * {@link #close()}는 이 저장소가 만든 연결만 닫는다. {@link RedisClient}는 만든 쪽에서
  * 종료해야 한다.
  * 
- * <p>Redis와 통신할 수 없으면 Lettuce의 비검사 예외를 그대로 던진다.
+ * <p>Redis와 통신할 수 없으면 Lettuce의 비검사 예외를 그대로 던진다. 연결이 끊기면 스스로
+ * 다시 연결하며, 그동안의 호출은 기다리지 않고 바로 실패한다.
  */
 public final class RedisRateLimitStore implements DecidingStore, AutoCloseable {
 
@@ -52,8 +49,7 @@ public final class RedisRateLimitStore implements DecidingStore, AutoCloseable {
 			return 1
 			""";
 	
-	private final StatefulRedisConnection<String, byte[]> connection;
-	private final RedisExecutor executor;
+	private final RedisConnector connector;
 	
 	/**
 	 * Redis에 연결하여 저장소를 만든다.
@@ -63,27 +59,25 @@ public final class RedisRateLimitStore implements DecidingStore, AutoCloseable {
 	 */
 	public RedisRateLimitStore(RedisClient client) {
 		Objects.requireNonNull(client, "client");
-		this.connection = client.connect(
-				RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE));
-		this.executor = new RedisExecutor(connection);
+		this.connector = new RedisConnector(client);
 	}
 
 	@Override
 	public void close() {
-		connection.close();
+		connector.close();
 	}
 	
 	/** 판정을 루아 스크립트 하나로 실행한다. 라이브러리 내부에서 호출한다. */
 	@Override
 	public Judgment decide(String key, List<Limit> limits) {
-		return executor.decide(key, limits);
+		return connector.session().executor().decide(key, limits);
 	}
 
 	@Override
 	public Snapshot read(String key) {
 		Objects.requireNonNull(key, "key");
 		
-		List<?> result = connection.sync().eval(
+		List<?> result = connector.session().connection().sync().eval(
 				READ_SCRIPT, ScriptOutputType.MULTI, new String[] {key});
 		byte[] state = (byte[]) result.get(0);
 		List<?> time = (List<?>) result.get(1);
@@ -110,7 +104,7 @@ public final class RedisRateLimitStore implements DecidingStore, AutoCloseable {
 				? new byte[][] {next, millis}
 				: new byte[][] {next, millis, expected};
 		
-		Long saved = connection.sync().eval(
+		Long saved = connector.session().connection().sync().eval(
 				COMPARE_AND_SET_SCRIPT, ScriptOutputType.INTEGER, new String[] {key}, args);
 		
 		return saved == 1;
