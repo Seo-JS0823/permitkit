@@ -1,7 +1,6 @@
 package io.github.seojs0823.permitkit.internal.algorithm;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -25,10 +24,11 @@ public record SlidingWindowLogState(List<Instant> allowedAt) {
 	public SlidingWindowLogState add(Instant now) {
 		Objects.requireNonNull(now, "now");
 		
-		List<Instant> next = new ArrayList<>(allowedAt);
-		next.add(now);
+		int count = allowedAt.size();
+		Instant[] next = allowedAt.toArray(new Instant[count + 1]);
+		next[count] = now;
 		
-		return new SlidingWindowLogState(next);
+		return new SlidingWindowLogState(List.of(next));
 	}
 	
 	/**
@@ -40,11 +40,24 @@ public record SlidingWindowLogState(List<Instant> allowedAt) {
 	public SlidingWindowLogState removeUntil(Instant boundary) {
 		Objects.requireNonNull(boundary, "boundary");
 		
-		List<Instant> remaining = allowedAt.stream()
-				.filter(time -> time.isAfter(boundary))
-				.toList();
+		int remainingCount = 0;
+		for (Instant time : allowedAt) {
+			if (time.isAfter(boundary)) {
+				remainingCount++;
+			}
+		}
+		if (remainingCount == allowedAt.size()) {
+			return this;
+		}
 		
-		return new SlidingWindowLogState(remaining);
+		Instant[] remaining = new Instant[remainingCount];
+		int index = 0;
+		for (Instant time : allowedAt) {
+			if (time.isAfter(boundary)) {
+				remaining[index++] = time;
+			}
+		}
+		return new SlidingWindowLogState(List.of(remaining));
 	}
 	
 	public int count() {

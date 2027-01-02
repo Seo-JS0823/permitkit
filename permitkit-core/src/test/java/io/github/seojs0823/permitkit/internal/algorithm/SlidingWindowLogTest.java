@@ -2,6 +2,7 @@ package io.github.seojs0823.permitkit.internal.algorithm;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -94,6 +95,42 @@ class SlidingWindowLogTest {
         assertThrows(NullPointerException.class, () -> empty.removeUntil(null));
         assertThrows(NullPointerException.class, () -> algorithm.decide(null, START));
         assertThrows(NullPointerException.class, () -> algorithm.decide(empty, null));
+    }
+    
+    @Test
+    @DisplayName("버릴 기록이 없으면 복사하지 않고 같은 상태를 돌려준다")
+    void keepsSameStateWhenNothingExpired() {
+        SlidingWindowLogState state = new SlidingWindowLogState(List.of(START));
+
+        assertSame(state, state.removeUntil(START.minusNanos(1)));
+    }
+
+    @Test
+    @DisplayName("시각 순서가 뒤섞여 있어도 오래된 기록만 버리고 원래 상태는 그대로다")
+    void removesOnlyExpired() {
+        Instant later = START.plusSeconds(30);
+        Instant latest = START.plusSeconds(40);
+        SlidingWindowLogState before =
+                new SlidingWindowLogState(List.of(latest, START, later));
+
+        // 경계와 같은 시각의 기록도 버린다.
+        SlidingWindowLogState after = before.removeUntil(START);
+
+        assertEquals(new SlidingWindowLogState(List.of(latest, later)), after);
+        assertEquals(3, before.count());
+    }
+    
+    @Test
+    @DisplayName("기록의 순서가 뒤섞여 있어도 가장 이른 시각과 가장 늦은 시각을 찾는다")
+    void findsOldestAndNewestInAnyOrder() {
+        SlidingWindowLogState full =
+                new SlidingWindowLogState(List.of(START.plusSeconds(20), START));
+
+        // 가장 이른 기록은 두 번째에 있다. 그 기록이 빠지는 60초까지 30초가 남았다.
+        assertEquals(Duration.ofSeconds(30),
+                algorithm.decide(full, START.plusSeconds(30)).retryAfter());
+        // 가장 늦은 기록은 첫 번째에 있다. 그 기록까지 빠져야 상태를 지울 수 있다.
+        assertEquals(START.plusSeconds(80), algorithm.expiresAt(full));
     }
 
     /**
