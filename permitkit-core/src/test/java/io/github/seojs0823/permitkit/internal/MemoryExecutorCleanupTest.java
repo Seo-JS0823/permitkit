@@ -5,12 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import io.github.seojs0823.permitkit.Limit;
+import io.github.seojs0823.permitkit.RateLimitType;
 import io.github.seojs0823.permitkit.internal.algorithm.Algorithm;
+import io.github.seojs0823.permitkit.internal.algorithm.AlgorithmFactory;
 import io.github.seojs0823.permitkit.internal.algorithm.Decision;
 import io.github.seojs0823.permitkit.internal.algorithm.FixedWindow;
 import io.github.seojs0823.permitkit.internal.algorithm.FixedWindowState;
@@ -60,6 +65,21 @@ class MemoryExecutorCleanupTest {
 
         assertEquals(1, executor.size());
     }
+    
+    @Test
+    @DisplayName("1분이 지나기 전에는 만료된 상태가 있어도 청소하지 않는다")
+    void waitsUntilCleanupIsDue() {
+        MemoryExecutor<FixedWindowState> executor = new MemoryExecutor<>(algorithm, time);
+        executor.execute("old");
+
+        time.sleep(Duration.ofSeconds(59)); // old는 이미 만료되었다.
+        executor.execute("first");
+        assertEquals(2, executor.size());
+
+        time.sleep(Duration.ofSeconds(1)); // 이제 1분이 되었다.
+        executor.execute("second");
+        assertEquals(2, executor.size()); // old는 지워지고 first와 second가 남는다.
+    }
 
     @Test
     @DisplayName("지우려는 순간 새로 저장된 상태는 지우지 않는다")
@@ -77,6 +97,31 @@ class MemoryExecutorCleanupTest {
         assertFalse(executor.execute("userA").allowed());
     }
 
+    @ParameterizedTest
+    @EnumSource(RateLimitType.class)
+    @DisplayName("키 100만 개가 모두 만료된 뒤 정리하면 하나도 남지 않는다")
+    void removeEveryExpiredState(RateLimitType type) {
+    	MemoryExecutor<?> executor = new MemoryExecutor<>(algorithm(type), time);
+    	for (int i = 0; i < 1_000_000; i++) {
+    		executor.execute("user" + i);
+    	}
+    	assertEquals(1_000_000, executor.size());
+    	
+    	time.sleep(TEN_SECONDS);
+    	executor.removeExpired();
+    	
+    	assertEquals(0, executor.size());
+    }
+    
+    private static Algorithm<?> algorithm(RateLimitType type) {
+    	return AlgorithmFactory.createAll(List.of(switch (type) {
+		    	case FIXED_WINDOW -> Limit.fixedWindow(1, TEN_SECONDS);
+		    	case TOKEN_BUCKET -> Limit.tokenBucket(1, TEN_SECONDS);
+		    	case SLIDING_WINDOW_LOG -> Limit.slidingWindowLog(1, TEN_SECONDS);
+		    	case LEAKY_BUCKET -> Limit.leakyBucket(1, TEN_SECONDS);
+    	}));
+    }
+    
     /**
      * 만료 확인과 삭제 사이의 경쟁 상태를 재현하기 위해, 만료를 확인하는 순간 다른 작업을
      * 실행하는 {@link Algorithm}.

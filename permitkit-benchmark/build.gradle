@@ -23,6 +23,7 @@ dependencies {
     implementation project(':permitkit-core')
     implementation project(':permitkit-redis')
     implementation 'org.openjdk.jmh:jmh-core:1.37'
+    implementation 'org.openjdk.jol:jol-core:0.17'
     annotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
 }
 
@@ -40,4 +41,24 @@ tasks.register('redisBenchmark', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.openjdk.jmh.Main'
     args 'RedisBenchmark', '-foe', 'true'
+}
+
+tasks.register('memoryFootprint', JavaExec) {
+    group = 'verification'
+    description = '정리한 뒤 메모리 저장소가 차지하는 크기를 잰다(QA-07b, QA-07c).'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.seojs0823.permitkit.benchmark.MemoryFootprint'
+    maxHeapSize = '1g'
+    jvmArgs '-XX:+DisableExplicitGC', '-XX:+EnableDynamicAgentLoading',
+            '-Djdk.attach.allowAttachSelf=true', '-Djol.magicFieldOffset=true',
+            '-Djol.skipHotspotSAAttach=true'
+}
+
+tasks.register('memoryLeakCheck', JavaExec) {
+    group = 'verification'
+    description = '작은 메모리에서 기록이 새지 않는지 확인한다(QA-07d).'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.seojs0823.permitkit.benchmark.MemoryLeakCheck'
+    maxHeapSize = '256m'
+    jvmArgs '-XX:+DisableExplicitGC'
 }
