@@ -1,6 +1,9 @@
 package io.github.seojs0823.permitkit.redis;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -93,6 +96,49 @@ class RedisConnectorTest {
 		}
 	}
 
+	@Test
+	@DisplayName("대답 없는 연결은 한 번만 바꾸고 닫는다")
+	void replacesSilentConnectionOnce() throws Exception {
+		try (UnstableNetwork network = new UnstableNetwork()) {
+			TestClient client = new TestClient(network, false);
+			try (RedisConnector connector = new RedisConnector(client)) {
+				RedisConnector.Session old = connector.session();
+
+				network.silence();
+				Thread.sleep(5_000);
+
+				assertNotSame(old, connector.session());
+				assertTrue(connector.session().connection().isOpen());
+				assertFalse(old.connection().isOpen());
+				assertEquals(2, client.attempts.get()); // 처음 연결과 교체
+			} finally {
+				client.stop();
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("Redis가 모두에게 느리면 연결을 바꾸지 않는다")
+	void keepsConnectionWhenRedisIsSlow() throws Exception {
+		try (UnstableNetwork network = new UnstableNetwork()) {
+			TestClient client = new TestClient(network, false);
+			try (RedisConnector connector = new RedisConnector(client)) {
+				RedisConnector.Session old = connector.session();
+
+				network.delayResponses(1_500);
+				Thread.sleep(5_000);
+				network.delayResponses(0);
+				Thread.sleep(2_000);
+
+				assertSame(old, connector.session());
+				assertTrue(old.connection().isOpen());
+				assertTrue(client.attempts.get() > 1); // 새로 걸어 보기는 했다.
+			} finally {
+				client.stop();
+			}
+		}
+	}
+	
 	private static boolean opensWithin(RedisConnector connector, Duration limit)
 			throws InterruptedException {
 		long deadline = System.nanoTime() + limit.toNanos();

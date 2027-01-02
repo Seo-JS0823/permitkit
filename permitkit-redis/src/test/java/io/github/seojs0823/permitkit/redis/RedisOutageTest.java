@@ -109,6 +109,38 @@ class RedisOutageTest {
     }
     
     @Test
+    @DisplayName("끊겼다는 신호 없이 연결이 죽어도 5초 안에 판정한다")
+    void recoversFromSilentConnection() throws Exception {
+        RateLimiter limiter = limiter(OnStoreFailure.DENY);
+        assertEquals(Outcome.ALLOWED, limiter.tryAcquire(key).outcome());
+
+        network.silence();
+
+        assertEquals(Outcome.STORE_FAILURE, limiter.tryAcquire(key).outcome());
+        assertTrue(recoversWithin(limiter, Duration.ofSeconds(5)));
+    }
+    
+    @ParameterizedTest(name = "끊김 신호 {0}")
+    @ValueSource(booleans = {false, true})
+    @DisplayName("새 연결까지 대답이 없다가 돌아와도 5초 안에 판정한다")
+    void recoversWhenNewConnectionsGetNoResponse(boolean disconnected) throws Exception {
+        RateLimiter limiter = limiter(OnStoreFailure.DENY);
+        assertEquals(Outcome.ALLOWED, limiter.tryAcquire(key).outcome());
+
+        network.ignoreAll();
+        if (disconnected) {
+            network.disconnect();
+            network.reconnect();
+        }
+        Thread.sleep(4_000);
+        assertEquals(Outcome.STORE_FAILURE, limiter.tryAcquire(key).outcome());
+        network.acceptNewConnections();
+
+        assertTrue(recoversWithin(limiter, Duration.ofSeconds(5)));
+    }
+
+    
+    @Test
     @DisplayName("장애로 처리한 요청은 Redis가 돌아온 뒤에도 한도를 쓰지 않는다")
     void doesNotSpendLimitOnFailedRequests() throws Exception {
         RateLimiter limiter = RateLimiters.builder()

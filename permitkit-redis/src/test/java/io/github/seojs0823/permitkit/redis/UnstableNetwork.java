@@ -22,9 +22,11 @@ final class UnstableNetwork implements AutoCloseable{
 	
 	private final AtomicReference<Runnable> onNextResponse = new AtomicReference<>();
 	private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
+	private final Set<Socket> silenced = ConcurrentHashMap.newKeySet();
 	private final int port;
 	private volatile long delayMillis;
 	private volatile ServerSocket entrance;
+	private volatile boolean ignoring;
 	
 	UnstableNetwork() throws IOException {
 		this.entrance = open(0);
@@ -37,6 +39,14 @@ final class UnstableNetwork implements AutoCloseable{
 	
 	void delayResponses(long millis) {
 		delayMillis = millis;
+	}
+	
+	/**
+	 * 지금 있는 연결들이 주고받는 것을 모두 버린다. 끊겼다는 신호는 보내지 않는다.
+	 * 새 연결은 잘 동작한다.
+	 */
+	void silence() {
+		silenced.addAll(sockets);
 	}
 	
 	/**
@@ -57,6 +67,21 @@ final class UnstableNetwork implements AutoCloseable{
 	
 	void reconnect() throws IOException {
 		entrance = open(port);
+	}
+	
+	/**
+	 * 새 연결까지 모두 조용하게 만든다. 연결은 되지만 아무 대답도 오지 않는다.
+	 */
+	void ignoreAll() {
+		ignoring = true;
+	}
+	
+	/**
+	 * 이제부터 만드는 연결만 잘 동작하게 한다. 그 전의 연결은 계속 조용하다.
+	 */
+	void acceptNewConnections() {
+		silence();
+		ignoring = false;
 	}
 
 	@Override
@@ -94,6 +119,10 @@ final class UnstableNetwork implements AutoCloseable{
       byte[] buffer = new byte[8192];
       int length;
       while ((length = input.read(buffer)) != -1) {
+      	if (ignoring || silenced.contains(from)) {
+      		continue;
+      	}
+      	
         if (response) {
           Runnable beforeDrop = onNextResponse.getAndSet(null);
           if (beforeDrop != null) {
