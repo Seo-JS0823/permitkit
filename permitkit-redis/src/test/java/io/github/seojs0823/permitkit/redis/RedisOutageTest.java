@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -124,8 +125,61 @@ class RedisOutageTest {
         Thread.sleep(1_500);
         network.reconnect();
 
-        // 쌓여 있던 요청이 실행되었다면 한도 5번을 이미 다 써서 허용되지 않는다.
         assertTrue(recoversWithin(limiter, Duration.ofSeconds(5)));
+        // 5번 중 끊기 전에 1번, 복구를 확인하며 1번을 썼으므로 정확히 3번 남는다.
+        assertRemaining(3, limiter);
+    }
+    
+    @Test
+    @DisplayName("응답만 사라진 요청을 Lettuce가 다시 실행하지 않는다")
+    void doesNotReplayRequestWhenResponseIsLost() throws Exception {
+        RateLimiter limiter = RateLimiters.builder()
+                .policy(RateLimitPolicy.of("outage", Limit.fixedWindow(5, Duration.ofHours(1))))
+                .store(store)
+                .build()
+                .get("outage");
+        assertEquals(Outcome.ALLOWED, limiter.tryAcquire(key).outcome());
+
+        // 가상 스레드가 늦게 시작하는 상황을 만들어, Lettuce가 먼저 다시 연결할 틈을 준다.
+        network.dropNextResponse(() -> blockVirtualThreads(Duration.ofMillis(300)));
+        assertEquals(Outcome.STORE_FAILURE, limiter.tryAcquire(key).outcome());
+        Thread.sleep(500);
+
+        assertTrue(recoversWithin(limiter, Duration.ofSeconds(5)));
+        // 처음에 1번, 응답이 사라진 요청이 1번, 복구를 확인하며 1번을 썼다.
+        assertRemaining(2, limiter);
+    }
+
+    /** 가상 스레드를 실행하는 스레드를 모두 붙잡아, 새 가상 스레드가 시작하지 못하게 한다. */
+    private static void blockVirtualThreads(Duration duration) {
+        int carriers = Runtime.getRuntime().availableProcessors();
+        CountDownLatch blocked = new CountDownLatch(carriers);
+        for (int i = 0; i < carriers; i++) {
+            Thread.ofVirtual().start(() -> {
+                // Java 21의 가상 스레드는 synchronized 안에서 기다리면 자리를 비켜 주지 않는다.
+                synchronized (new Object()) {
+                    blocked.countDown();
+                    try {
+                        Thread.sleep(duration);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            });
+        }
+        try {
+            blocked.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** 정확히 {@code count}번만 더 허용되는지 확인한다. */
+    private void assertRemaining(int count, RateLimiter limiter) {
+        for (int i = 0; i < count; i++) {
+            assertEquals(Outcome.ALLOWED, limiter.tryAcquire(key).outcome());
+        }
+        assertEquals(Outcome.REJECTED, limiter.tryAcquire(key).outcome());
     }
 
     private RateLimiter limiter(OnStoreFailure onStoreFailure) {

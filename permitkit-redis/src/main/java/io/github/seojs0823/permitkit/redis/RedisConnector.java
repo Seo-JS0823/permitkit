@@ -22,7 +22,7 @@ import io.lettuce.core.codec.StringCodec;
  */
 final class RedisConnector implements AutoCloseable {
 
-	private static final long FIRST_MAX_DEALY_MILLIS = 10;
+	private static final long FIRST_MAX_DELAY_MILLIS = 10;
 	private static final long LAST_MAX_DELAY_MILLIS = 1_000;
 	
 	/** 연결과, 그 연결로 판정하는 실행기. */
@@ -66,7 +66,7 @@ final class RedisConnector implements AutoCloseable {
 	 * <p>교체가 이 연결을 볼 수 있도록, {@code session}에 넣은 뒤에 부른다.
 	 */
 	private void watch(Session current) {
-		ReplaceOnDisconnect listener = new ReplaceOnDisconnect();
+		ReplaceOnDisconnect listener = new ReplaceOnDisconnect(current);
 		current.connection().addListener(listener);
 		if (!current.connection().isOpen()) {
 			// 지켜보기 전에 이미 끊겼으면 알림이 오지 않으므로 직접 시작한다.
@@ -75,12 +75,10 @@ final class RedisConnector implements AutoCloseable {
 	}
 	
 	/**
-	 * 끊긴 연결을 버리고, 성공할 때까지 새로 연결한다.
+	 * 성공할 때까지 새로 연결한다. 끊긴 연결은 이미 닫은 뒤에 부른다.
 	 */
 	private void replace() {
-		session.connection().close();
-		
-		long maxDelay = FIRST_MAX_DEALY_MILLIS;
+		long maxDelay = FIRST_MAX_DELAY_MILLIS;
 		while (!closed) {
 			try {
 				Thread.sleep(ThreadLocalRandom.current().nextLong(maxDelay) + 1);
@@ -108,7 +106,12 @@ final class RedisConnector implements AutoCloseable {
 	 */
 	private final class ReplaceOnDisconnect implements RedisConnectionStateListener {
 		
+		private final Session current;
 		private final AtomicBoolean started = new AtomicBoolean();
+		
+		ReplaceOnDisconnect(Session current) {
+			this.current = current;
+		}
 		
 		@Override
 		public void onRedisDisconnected(RedisChannelHandler<?, ?> connection) {
@@ -117,6 +120,8 @@ final class RedisConnector implements AutoCloseable {
 		
 		void start() {
 			if (!closed && started.compareAndSet(false, true)) {
+				// 다른 스레드에 맡기면 Lettuce가 먼저 다시 연결해, 대답을 못 받은 명령을 또 보낼 수 있다.
+				current.connection().closeAsync();
 				Thread.ofVirtual().name("permitkit-redis-reconnect").start(RedisConnector.this::replace);
 			}
 		}

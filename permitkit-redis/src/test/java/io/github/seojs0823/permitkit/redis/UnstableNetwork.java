@@ -9,6 +9,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 라이브러리와 Redis 사이에 끼어, 네트워크 장애를 흉내 내는 중계기.
@@ -19,6 +20,7 @@ final class UnstableNetwork implements AutoCloseable{
 
 	private static final int REDIS_PORT = 6399;
 	
+	private final AtomicReference<Runnable> onNextResponse = new AtomicReference<>();
 	private final Set<Socket> sockets = ConcurrentHashMap.newKeySet();
 	private final int port;
 	private volatile long delayMillis;
@@ -35,6 +37,15 @@ final class UnstableNetwork implements AutoCloseable{
 	
 	void delayResponses(long millis) {
 		delayMillis = millis;
+	}
+	
+	/**
+	 * 다음 응답을 전하지 않고 그 연결만 끊는다. 바로 다시 연결할 수 있다.
+	 * 
+	 * @param beforeDrop 끊기 직전에 할 일
+	 */
+	void dropNextResponse(Runnable beforeDrop) {
+		onNextResponse.set(beforeDrop);
 	}
 	
 	void disconnect() throws IOException {
@@ -57,7 +68,7 @@ final class UnstableNetwork implements AutoCloseable{
 		ServerSocket opened = new ServerSocket();
 		opened.setReuseAddress(true);
 		opened.bind(new InetSocketAddress(InetAddress.getByName("localhost"), port));
-		Thread.ofVirtual().start(() -> acceptAll(opened));
+		Thread.ofPlatform().daemon().start(() -> acceptAll(opened));
 		return opened;
 	}
 	
@@ -68,8 +79,8 @@ final class UnstableNetwork implements AutoCloseable{
         Socket redis = new Socket("localhost", REDIS_PORT);
         sockets.add(library);
         sockets.add(redis);
-        Thread.ofVirtual().start(() -> relay(library, redis, false));
-        Thread.ofVirtual().start(() -> relay(redis, library, true));
+        Thread.ofPlatform().daemon().start(() -> relay(library, redis, false));
+        Thread.ofPlatform().daemon().start(() -> relay(redis, library, true));
 			}
 		} catch (IOException e) {
 			// disconnect()가 입구를 닫으면 여기로 온다.
@@ -84,6 +95,11 @@ final class UnstableNetwork implements AutoCloseable{
       int length;
       while ((length = input.read(buffer)) != -1) {
         if (response) {
+          Runnable beforeDrop = onNextResponse.getAndSet(null);
+          if (beforeDrop != null) {
+          	beforeDrop.run();
+          	return;
+          }
           Thread.sleep(delayMillis);
         }
         output.write(buffer, 0, length);

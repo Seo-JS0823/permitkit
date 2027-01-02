@@ -217,7 +217,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		if (   Modifier.isAbstract(actual.getModifiers())
 				|| !actual.isAnnotationPresent(RateLimit.class)) {
 			throw new RateLimitConfigurationException("@RateLimit on " + describe(method)
-					+ " is not applied, no annotation implementation in bean: " + beanName, null);
+					+ " is not applied, no annotated implementation in bean: " + beanName, null);
 		}
 	}
 	
