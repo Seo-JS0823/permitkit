@@ -54,7 +54,19 @@ public final class StoreCallLimiter {
 	 *                               인터럽트된 경우
 	 */
 	<T> T call(Supplier<T> action) {
+		return call(action, timeout);
+	}
+	
+	/**
+	 * {@link #call(Supplier)}와 같지만, {@code maxTime}이 더 짧으면 그만큼만 기다린다.
+	 * 
+	 * @throws WaitExpiredException 저장소의 제한 시간보다 {@code maxTime}이 먼저 끝난 경우
+	 */
+	<T> T call(Supplier<T> action, Duration maxTime) {
 		Objects.requireNonNull(action, "action");
+		if (!maxTime.isPositive()) {
+			throw new WaitExpiredException("no time left to call store");
+		}
 		
 		if (!inFlight.tryAcquire()) {
 			throw new StoreFailureException("too many store calls in flight");
@@ -63,17 +75,19 @@ public final class StoreCallLimiter {
 		FutureTask<T> task = new FutureTask<>(action::get);
 		Thread.ofVirtual().name("permitkit-store").start(() -> {
 			try {
-				task.run();				
+				task.run();
 			} finally {
 				inFlight.release();
 			}
 		});
-		return await(task);
+		return await(task, maxTime);
 	}
 	
-	private <T> T await(FutureTask<T> task) {
+	private <T> T await(FutureTask<T> task, Duration maxTime) {
+		boolean shortened = maxTime.compareTo(timeout) < 0;
+		Duration limit = shortened ? maxTime : timeout;
 		try {
-			return task.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+			return task.get(limit.toNanos(), TimeUnit.NANOSECONDS);
 		} catch (InterruptedException e) {
 			task.cancel(false);
 			// 인터럽트를 삼키지 않고, 호출한 쪽이 알 수 있게 되돌려 놓는다.
@@ -81,7 +95,10 @@ public final class StoreCallLimiter {
 			throw new StoreFailureException("interrupted while waiting for store", e);
 		} catch (TimeoutException e) {
 			task.cancel(false);
-			throw new StoreFailureException("store did not respond within " + timeout, e);
+			if (shortened) {
+				throw new WaitExpiredException("wait expired before store responded");
+			}
+			throw new StoreFailureException("store did not respond within " + timeout, e);				
 		} catch (ExecutionException e) {
 			// 가상 스레드에서 난 예외는 포장되어 오므로 원래 예외를 꺼낸다.
 			if (e.getCause() instanceof RuntimeException cause) {

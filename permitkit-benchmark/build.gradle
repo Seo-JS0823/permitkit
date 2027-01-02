@@ -62,3 +62,10 @@ tasks.register('memoryLeakCheck', JavaExec) {
     maxHeapSize = '256m'
     jvmArgs '-XX:+DisableExplicitGC'
 }
+
+tasks.register('maxWaitCheck', JavaExec) {
+    group = 'verification'
+    description = '기다리는 요청이 최대 대기 시간을 지키는지 잰다(QA-10).'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.seojs0823.permitkit.benchmark.MaxWaitCheck'
+}

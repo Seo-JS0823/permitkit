@@ -36,6 +36,18 @@ public final class DefaultRateLimiter implements RateLimiter {
 	 */
 	private static final int MAX_ATTEMPTS = 10;
 	
+	/**
+	 * 저장소를 쓰는 판정에 제한 시간을 따로 두지 않을 때 쓰는 값.
+	 */
+	private static final Duration NO_LIMIT = Duration.ofSeconds(Long.MAX_VALUE);
+	
+	/**
+	 * 기다린 뒤의 판정이 최대 대기 시간을 넘겨도 되는 시간
+	 * 
+	 * <p>끝나기 직전에 깨어난 요청도 저장소에 다녀올 수 있게 한다.
+	 */
+	private static final Duration LAST_CALL_GRACE = Duration.ofMillis(30);
+	
 	private final DecisionExecutor executor;
 	private final InstantSource clock;
 	private final Sleeper sleeper;
@@ -56,7 +68,7 @@ public final class DefaultRateLimiter implements RateLimiter {
 	
 	private DefaultRateLimiter(Algorithm<?> algorithm, InstantSource clock, Sleeper sleeper) {
 		this(
-				new MemoryExecutor<>(algorithm, clock)::execute,
+				inMemory(new MemoryExecutor<>(algorithm, clock)),
 				OnStoreFailure.DENY, clock, sleeper,
 				new ResultPublisher("", List.of())
 		);
@@ -102,7 +114,8 @@ public final class DefaultRateLimiter implements RateLimiter {
 				? decideInStore(decidingStore, policy.limits())
 				: decideInJava(store, policy.limits(), clock);
 		
-		DecisionExecutor withStoreKey = key -> callLimiter.call(() -> executor.execute(keys.of(key)));
+		DecisionExecutor withStoreKey =
+				(key, maxTime) -> callLimiter.call(() -> executor.execute(keys.of(key), maxTime), maxTime);
 		
 		return new DefaultRateLimiter(withStoreKey, onStoreFailure, clock, Thread::sleep);
 	}
@@ -148,26 +161,32 @@ public final class DefaultRateLimiter implements RateLimiter {
 		
 		Instant startedAt = clock.instant();
 		Duration waited = Duration.ZERO;
+		RateLimitResult result = acquire(key);
 		while(true) {
-			RateLimitResult result = acquire(key);
-			if (result.isAllowed()) {
-				return publish(result, waited);
-			}
-			
-			if (result.outcome() == Outcome.STORE_FAILURE) {
-				return publish(result, waited);
+			if (result.outcome() == Outcome.STORE_FAILURE && Thread.interrupted()) {
+				throw new InterruptedException("interrupted while waiting for store");
 			}
 			
 			// 다른 요청에 밀려 여러 번 기다려도 전체 대기가 maxWait를 넘지 않게 한다.
-			Duration remaining = maxWait.minus(Duration.between(startedAt, clock.instant()));
-			
-			if (result.retryAfter().compareTo(remaining) > 0) {
+			Duration remaining = remaining(maxWait, startedAt);
+			if (result.outcome() != Outcome.REJECTED || result.retryAfter().compareTo(remaining) > 0) {
 				return publish(result, waited);
 			}
 			
 			sleeper.sleep(result.retryAfter());
 			waited = waited.plus(result.retryAfter());
+			
+			try {
+				result = acquire(key, remaining(maxWait, startedAt).plus(LAST_CALL_GRACE));
+			} catch (WaitExpiredException e) {
+				// 저장소의 장애가 아니라 시간이 다 된 것이므로, 마지막 거부를 그대로 알린다.
+				return publish(result, waited);
+			}
 		}
+	}
+	
+	private Duration remaining(Duration maxWait, Instant startedAt) {
+		return maxWait.minus(Duration.between(startedAt, clock.instant()));
 	}
 	
 	private static void checkKey(String key) {
@@ -183,10 +202,14 @@ public final class DefaultRateLimiter implements RateLimiter {
 	}
 	
 	private RateLimitResult acquire(String key) {
+		return acquire(key, NO_LIMIT);
+	}
+	
+	private RateLimitResult acquire(String key, Duration maxTime) {
 		Judgment decision;
 		
 		try {
-			decision = executor.execute(key);
+			decision = executor.execute(key, maxTime);
 		} catch (StoreFailureException e) {
 			return RateLimitResult.storeFailure(onStoreFailure, e);
 		}
@@ -194,13 +217,12 @@ public final class DefaultRateLimiter implements RateLimiter {
 		if (decision.allowed()) {
 			return RateLimitResult.allowed();
 		}
-		
 		return RateLimitResult.rejected(decision.retryAfter());
 	}
 	
 	/** 저장소에 판정을 통째로 맡긴다. */
 	private static DecisionExecutor decideInStore(DecidingStore store, List<Limit> limits) {
-		return key -> {
+		return (key, maxTime) -> {
 			try {
 				return store.decide(key, limits);
 			} catch (RuntimeException e) {
@@ -211,12 +233,17 @@ public final class DefaultRateLimiter implements RateLimiter {
 	
 	/** 저장소에서는 읽고 저장하기만 하고, 판정은 자바에서 계산한다. */
 	private static DecisionExecutor decideInJava(RateLimitStore store, List<Limit> limits, InstantSource clock) {
-		return new StoreExecutor<>(
+		StoreExecutor<?> executor = new StoreExecutor<>(
 				AlgorithmFactory.createAll(limits),
 				StateCodecFactory.createAll(limits),
 				store,
 				clock,
 				MAX_ATTEMPTS
-		)::execute;
+		);
+		return (key, maxTime) -> executor.execute(key);
+	}
+	
+	private static DecisionExecutor inMemory(MemoryExecutor<?> executor) {
+		return (key, maxTime) -> executor.execute(key);
 	}
 }

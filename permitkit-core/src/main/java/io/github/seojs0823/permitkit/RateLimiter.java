@@ -71,8 +71,8 @@ public interface RateLimiter {
 	 * @param key     한도를 따로 적용할 대상을 식별하는 키
 	 * @param maxWait 기다릴 수 있는 최대 시간. 0이면 기다리지 않는다
 	 * @return 마지막 시도의 판정 결과
-	 * @throws InterruptedException     기다리는 중에 현재 스레드가 인터럽트된 경우. 이때
-	 *                                  사용량은 차감되지 않는다
+	 * @throws InterruptedException 기다리는 중에 현재 스레드가 인터럽트된 경우. 저장소의
+	 *                              대답을 기다리던 중이었다면 사용량이 차감되었을 수 있다
 	 * @throws NullPointerException     {@code key} 또는 {@code maxWait}가 {@code null}인 경우
 	 * @throws IllegalArgumentException {@code key}가 빈 문자열이거나 {@code maxWait}가 음수인
 	 *                                  경우
@@ -87,8 +87,8 @@ public interface RateLimiter {
 	 * 
 	 * @param maxWait 기다릴 수 있는 최대 시간. 0이면 기다리지 않는다.
 	 * @return 마지막 시도의 판정 결과
-	 * @throws InterruptedException 기다리는 중에 현재 스레드가 인터럽트된 경우. 이때
-	 *                              사용량은 차감되지 않는다.
+	 * @throws InterruptedException 기다리는 중에 현재 스레드가 인터럽트된 경우. 저장소의
+	 *                              대답을 기다리던 중이었다면 사용량이 차감되었을 수 있다
    * @throws NullPointerException {@code maxWait}가 {@code null}인 경우
    * @throws IllegalArgumentException {@code maxWait}가 음수인 경우
 	 */

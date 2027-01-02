@@ -1,5 +1,7 @@
 package io.github.seojs0823.permitkit.internal;
 
+import java.time.Duration;
+
 import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
 
 /**
@@ -12,5 +14,9 @@ import io.github.seojs0823.permitkit.internal.algorithm.Judgment;
 @FunctionalInterface
 interface DecisionExecutor {
 
-	Judgment execute(String key);
+	/**
+	 * @param key 상태를 식별하는 키
+	 * @param maxTime 저장소의 대답을 기다릴 최대 시간. 저장소를 쓰지 않으면 무시한다
+	 */
+	Judgment execute(String key, Duration maxTime);
 }
