@@ -9,7 +9,9 @@ import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -17,6 +19,9 @@ import org.springframework.core.MethodIntrospector;
 import org.springframework.core.MethodIntrospector.MetadataLookup;
 import org.springframework.core.ReactiveAdapter;
 import org.springframework.core.ReactiveAdapterRegistry;
+import org.springframework.core.annotation.MergedAnnotation;
+import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 
 import io.github.seojs0823.permitkit.OnStoreFailure;
 import io.github.seojs0823.permitkit.RateLimitPolicy;
@@ -91,7 +96,7 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		for (String beanName : beanFactory.getBeanNamesForType(Object.class)) {
 			Class<?> beanType = AutoProxyUtils.determineTargetClass(beanFactory, beanName);
 			if (beanType != null) {
-				collect(beanType, policies, usages);
+				collect(beanName, beanType, policies, usages);
 			}
 		}
 		policies.values().forEach(policy -> {
@@ -109,13 +114,21 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 		limiters = built;
 	}
 	
-	private void collect(Class<?> beanType, Map<String, RateLimitPolicy> policies, Map<String, Method> usages) {
-		MetadataLookup<RateLimit> lookup = method -> method.getAnnotation(RateLimit.class);
+	private void collect(String beanName, Class<?> beanType, 
+			Map<String, RateLimitPolicy> policies, Map<String, Method> usages) {
+		MetadataLookup<RateLimit> lookup = method -> {
+			RateLimit rateLimit = method.getAnnotation(RateLimit.class);
+			if (rateLimit == null) {
+				checkNotOnDeclarationOnly(method);
+			}
+			return rateLimit;
+		};
 		Map<Method, RateLimit> methods = MethodIntrospector.selectMethods(beanType, lookup);
 		
 		methods.forEach((method, rateLimit) -> {
 			usages.putIfAbsent(rateLimit.name(), method);
 			
+			checkImplemented(beanName, method);
 			checkProxyable(method);
 			checkNotReactive(method);
 			checkMaxWait(method, rateLimit);
@@ -164,6 +177,47 @@ public final class RateLimitRegistry implements SmartInitializingSingleton, Supp
 				log.warn("permitkit.policies." + name + " is not used by any @RateLimit, used names: "
 						+ usages.keySet());
 			}
+		}
+	}
+	
+	/**
+	 * 실행할 메서드에는 없고 인터페이스나 부모 클래스의 메서드에만 {@link RateLimit}이 있으면
+	 * 시작을 멈춘다.
+	 */
+	private static void checkNotOnDeclarationOnly(Method method) {
+		MergedAnnotation<RateLimit> declared = MergedAnnotations
+				.from(method, SearchStrategy.TYPE_HIERARCHY)
+				.get(RateLimit.class);
+		if (declared.isPresent()) {
+			throw new RateLimitConfigurationException(
+					"@RateLimit on " + describe((Method) declared.getSource())
+					+ " is not applied, move it to the implementation: " + describe(method), null);
+		}
+	}
+	
+	/**
+	 * 빈의 타입이 인터페이스라서 구현 클래스를 모르면, 만들어진 빈에서 실행할 메서드를 찾아
+	 * {@link RateLimit}이 없을 때 시작을 멈춘다.
+	 * 
+	 * <p>아직 만들지 않은 빈은 확인할 수 없으므로 경고만 남긴다.
+	 */
+	private void checkImplemented(String beanName, Method method) {
+		if (!Modifier.isAbstract(method.getModifiers())) {
+			return;
+		}
+		Class<?> targetClass = beanFactory.containsSingleton(beanName)
+				? AopProxyUtils.ultimateTargetClass(beanFactory.getBean(beanName))
+				: method.getDeclaringClass();
+		if (targetClass.isInterface()) {
+			log.warn("cannot check whether @RateLimit on " + describe(method)
+						+ " is applied, because bean " + beanName + " is not created yet");
+			return;
+		}
+		Method actual = AopUtils.getMostSpecificMethod(method, targetClass);
+		if (   Modifier.isAbstract(actual.getModifiers())
+				|| !actual.isAnnotationPresent(RateLimit.class)) {
+			throw new RateLimitConfigurationException("@RateLimit on " + describe(method)
+					+ " is not applied, no annotation implementation in bean: " + beanName, null);
 		}
 	}
 	

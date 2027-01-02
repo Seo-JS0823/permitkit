@@ -15,6 +15,9 @@ import io.github.seojs0823.permitkit.RateLimitType;
  * {@link RateLimitExceededException}을 던진다.
  * 
  * <p>다른 빈에서 호출할 때만 적용된다. 같은 객체에서 {@code this}로 부르면 적용되지 않는다.
+ * 
+ * <p>실제로 실행할 구현 클래스의 메서드에 붙인다. 인터페이스나 부모 클래스의 메서드에만
+ * 있으면 적용할 수 없으므로 애플리케이션을 시작하지 않는다.
  */
 @Documented
 @Target(ElementType.METHOD)
