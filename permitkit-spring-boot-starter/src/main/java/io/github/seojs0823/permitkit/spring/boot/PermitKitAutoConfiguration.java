@@ -162,7 +162,12 @@ public final class PermitKitAutoConfiguration {
 	static class SpringDataRedisConfiguration {
 		
 		@Bean
-		RedisRateLimitStore springDataRedisRateLimitStore(LettuceConnectionFactory factory) {
+		RestartableRedisStore springDataRedisRateLimitStore(LettuceConnectionFactory factory) {
+			return new RestartableRedisStore(() -> nativeClient(factory), factory.getPhase());
+		}
+		
+		/** 다시 시작하면 팩토리가 새 클라이언트를 만들므로, 필요할 때마다 묻는다. */
+		private static RedisClient nativeClient(LettuceConnectionFactory factory) {
 			AbstractRedisClient nativeClient = factory.getRequiredNativeClient();
 			
 			if (!(nativeClient instanceof RedisClient)) {
@@ -170,7 +175,7 @@ public final class PermitKitAutoConfiguration {
 						"permitkit-redis does not support Redis Cluster", null);
 			}
 			
-			return new RedisRateLimitStore((RedisClient) nativeClient);
+			return (RedisClient) nativeClient;
 		}
 	}
 	
@@ -183,7 +188,7 @@ public final class PermitKitAutoConfiguration {
 	static class RedisConfiguration {
 		
 		@Bean
-		RedisRateLimitStore redisRateLimitStore(ObjectProvider<RedisClient> clients) {
+		RestartableRedisStore redisRateLimitStore(ObjectProvider<RedisClient> clients) {
 			RedisClient client = clients.getIfAvailable();
 			
 			if (client == null) {
@@ -191,7 +196,7 @@ public final class PermitKitAutoConfiguration {
 						"permitkit-redis requires spring-boot-starter-data-redis or a RedisClient bean", null);
 			}
 			
-			return new RedisRateLimitStore(client);
+			return new RestartableRedisStore(() -> client, 0);
 		}
 	}
 	

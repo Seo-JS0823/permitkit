@@ -99,7 +99,7 @@ class PermitKitRedisTest {
     void prefersUserStore() {
         app.withUserConfiguration(UserStoreConfig.class).run(context -> assertThat(context)
                 .hasNotFailed()
-                .doesNotHaveBean(RedisRateLimitStore.class));
+                .doesNotHaveBean(RestartableRedisStore.class));
     }
 
     @Test

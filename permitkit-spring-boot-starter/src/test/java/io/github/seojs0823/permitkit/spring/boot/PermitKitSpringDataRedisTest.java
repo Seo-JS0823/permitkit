@@ -75,7 +75,7 @@ class PermitKitSpringDataRedisTest {
                 .withPropertyValues("spring.data.redis.port=1") // 아무것도 없는 주소
                 .run(context -> assertThat(context)
                         .hasNotFailed()
-                        .hasSingleBean(RedisRateLimitStore.class));
+                        .hasSingleBean(RestartableRedisStore.class));
     }
 
     @Test

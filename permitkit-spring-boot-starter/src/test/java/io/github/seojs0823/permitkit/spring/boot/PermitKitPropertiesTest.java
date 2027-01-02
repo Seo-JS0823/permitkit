@@ -58,7 +58,7 @@ class PermitKitPropertiesTest {
         app.withPropertyValues("permitkit.store=REDIS", "spring.data.redis.port=6399")
                 .run(context -> assertThat(context)
                         .hasNotFailed()
-                        .hasSingleBean(RedisRateLimitStore.class));
+                        .hasSingleBean(RestartableRedisStore.class));
     }
     
     static class PostService {
