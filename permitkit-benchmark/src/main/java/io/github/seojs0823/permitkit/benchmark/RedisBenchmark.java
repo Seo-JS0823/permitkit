@@ -64,6 +64,7 @@ public class RedisBenchmark {
 		}
 	}
 	
+	@State(Scope.Benchmark)
 	public static class Limiter {
 		
 		@Param
@@ -108,6 +109,7 @@ public class RedisBenchmark {
 		return connection.connection.sync().ping();
 	}
 	
+	@Benchmark
 	public RateLimitResult tryAcquire(Limiter limiter) {
 		String key = "user-" + ThreadLocalRandom.current().nextInt(KEYS);
 		RateLimitResult result = limiter.limiter.tryAcquire(key);
