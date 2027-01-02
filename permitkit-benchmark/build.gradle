@@ -21,6 +21,7 @@ tasks.withType(JavaCompile).configureEach {
 
 dependencies {
     implementation project(':permitkit-core')
+    implementation project(':permitkit-redis')
     implementation 'org.openjdk.jmh:jmh-core:1.37'
     annotationProcessor 'org.openjdk.jmh:jmh-generator-annprocess:1.37'
 }
@@ -31,4 +32,12 @@ tasks.register('benchmark', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.openjdk.jmh.Main'
     args 'MemoryBenchmark', '-prof', 'gc'
+}
+
+tasks.register('redisBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Redis 저장소의 판정 시간을 잰다. Redis를 먼저 켜야 한다.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.openjdk.jmh.Main'
+    args 'RedisBenchmark', '-foe', 'true'
 }
